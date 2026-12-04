@@ -1,0 +1,30 @@
+# Vision : publie la posture et le RULA, écoute les commandes de la HMI
+user vision
+topic write ergo/#
+topic read  hmi/commande
+
+# Optimiseur : lit le RULA, publie le plan
+user optim
+topic read  ergo/rula
+topic read  hmi/commande
+topic write plan/affectation
+
+# Contrôleur : SEUL à pouvoir écrire les ordres du cobot
+user controleur
+topic read  plan/#
+topic read  cobot/etat
+topic write cobot/cmd
+topic write securite/alerte
+
+# Cobot : lit les ordres et la position de l'opérateur, publie son état
+user cobot
+topic read  cobot/cmd
+topic read  ergo/pose
+topic read  hmi/commande
+topic write cobot/etat
+topic write securite/alerte
+
+# HMI : lit tout, n'écrit que les commandes du superviseur
+user hmi
+topic read  #
+topic write hmi/commande

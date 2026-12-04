@@ -1,0 +1,7 @@
+paho-mqtt
+opencv-contrib-python
+mediapipe
+numpy
+pulp[cbc]
+streamlit
+plotly

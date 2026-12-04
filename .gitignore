@@ -1,0 +1,22 @@
+# --- Secrets : JAMAIS sur Git ---
+config/certs/*.key
+config/certs/*.crt
+config/certs/*.srl
+config/certs/*.csr
+config/passwd
+.env
+
+# --- Données (personnelles + locales) ---
+data/
+*.db
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+
+# --- Unity (fichiers générés) ---
+unity/**/Library/
+unity/**/Temp/
+unity/**/Logs/
+unity/**/obj/
