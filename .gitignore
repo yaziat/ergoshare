@@ -20,3 +20,4 @@ unity/**/Library/
 unity/**/Temp/
 unity/**/Logs/
 unity/**/obj/
+vision/models/
