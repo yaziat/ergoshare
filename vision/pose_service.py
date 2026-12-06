@@ -228,8 +228,11 @@ while True:
     if touche == ord("q"):
         break
     if ord("1") <= touche <= ord("5"):
-        mesure.demarrer(f"T{touche - ord('0')}")
-        print("Mesure démarrée :", mesure.tache)
+        if mesure.en_cours:
+            print(f"Mesure {mesure.tache} en cours : appuie d'abord sur s")
+        else:
+            mesure.demarrer(f"T{touche - ord('0')}")
+            print("Mesure démarrée :", mesure.tache)
     elif touche == ord("s"):
         if not mesure.en_cours:
             print("Aucune mesure en cours : appuie d'abord sur 1 à 5 (pavé numérique ou Maj+1)")
