@@ -50,6 +50,41 @@ def lire_bilans(con):
         "FROM mesure ORDER BY ts"
     ).fetchall()
 
+def ecrire_taches(con, taches):
+    """Remplit la table tache. INSERT OR REPLACE : relancer ne crée pas de doublon."""
+    con.executemany(
+        "INSERT OR REPLACE INTO tache (id, nom, duree_h, duree_c, faisable_cobot) VALUES (?, ?, ?, ?, ?)",
+        [(t, v["nom"], v["d_h"], v["d_c"], v["faisable"]) for t, v in taches.items()],
+    )
+    con.commit()
+
+
+def lire_taches(con):
+    lignes = con.execute("SELECT id, nom, duree_h, duree_c, faisable_cobot FROM tache ORDER BY id").fetchall()
+    return {i: {"nom": n, "d_h": dh, "d_c": dc, "faisable": f} for i, n, dh, dc, f in lignes}
+
+
+def dernier_rula(con):
+    """RULA moyen de la DERNIÈRE mesure de chaque tâche (les plus récentes écrasent les anciennes)."""
+    return dict(con.execute("SELECT tache_id, rula_moyen FROM mesure ORDER BY ts").fetchall())
+
+
+def enregistrer_plan(con, plan):
+    con.execute(
+        "INSERT INTO plan (ts, affectation, rula_avant, rula_apres, t_homme, t_cobot) VALUES (?, ?, ?, ?, ?, ?)",
+        (plan["ts"], json.dumps(plan["affectation"]), plan["rula_avant"], plan["rula_apres"],
+         plan["t_homme"], plan["t_cobot"]),
+    )
+    con.commit()
+def dernier_plan(con):
+    """Le plan le plus récent, ou None s'il n'y en a pas encore."""
+    ligne = con.execute(
+        "SELECT affectation, rula_avant, rula_apres, t_homme, t_cobot FROM plan ORDER BY ts DESC LIMIT 1"
+    ).fetchone()
+    if ligne is None:
+        return None
+    return {"affectation": json.loads(ligne[0]), "rula_avant": ligne[1], "rula_apres": ligne[2],
+            "t_homme": ligne[3], "t_cobot": ligne[4]}
 
 if __name__ == "__main__":
     # Petit test sur une base À PART (test.db), pour ne pas salir la vraie.

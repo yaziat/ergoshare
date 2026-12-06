@@ -1,0 +1,80 @@
+"""J4 - Optimiseur : qui fait quoi, l'homme ou le cobot ?"""
+import time
+from pulp import LpProblem, LpMinimize, LpSolveStatus, lpSum, COIN_CMD
+
+TAKT = 60  # secondes : temps max pour une pièce
+
+# Exemple du cahier des charges : 68 s pour l'homme seul (takt 60 s).
+# Les "rula" ici sont des valeurs d'exemple : les vraies mesures (ergo/rula) les remplacent.
+TACHES_EXEMPLE = {
+    "T1": {"nom": "Prendre la pièce (bac bas)", "d_h": 16, "d_c": 18, "rula": 5, "faisable": 1},
+    "T2": {"nom": "Visser 4 vis",               "d_h": 14, "d_c": 30, "rula": 3, "faisable": 1},
+    "T3": {"nom": "Contrôle visuel",            "d_h": 10, "d_c": 10, "rula": 2, "faisable": 0},
+    "T4": {"nom": "Poser le carton en hauteur", "d_h": 18, "d_c": 16, "rula": 6, "faisable": 1},
+    "T5": {"nom": "Étiqueter",                  "d_h": 10, "d_c": 12, "rula": 2, "faisable": 0},
+}
+
+
+def optimiser(taches, takt=TAKT):
+    """taches = {id: {"d_h", "d_c", "rula", "faisable"}} -> {id: 0 ou 1}"""
+    prob = LpProblem("ErgoShare", LpMinimize)
+    # x[t] = 1 si le cobot prend la tâche, 0 si l'homme la garde
+    x = {t: prob.add_variable(f"x_{t}", cat="Binary") for t in taches}
+
+    # But : le moins de pénibilité possible pour l'homme
+    prob += lpSum((1 - x[t]) * taches[t]["rula"] * taches[t]["d_h"] for t in taches)
+    # Règle 1 : l'homme finit avant le takt
+    prob += lpSum((1 - x[t]) * taches[t]["d_h"] for t in taches) <= takt
+    # Règle 2 : le cobot finit avant le takt
+    prob += lpSum(x[t] * taches[t]["d_c"] for t in taches) <= takt
+    # Règle 3 : le cobot ne prend pas une tâche qu'il ne sait pas faire
+    for t in taches:
+        if not taches[t]["faisable"]:
+            prob += x[t] == 0
+
+    resultat = prob.solve(COIN_CMD(msg=0))
+    if resultat.status != LpSolveStatus.Optimal:
+        raise ValueError("Aucune répartition possible sous le takt")
+    return {t: round(x[t].value()) for t in taches}
+
+
+def temps(taches, affectation):
+    t_homme = sum(taches[t]["d_h"] for t in taches if affectation[t] == 0)
+    t_cobot = sum(taches[t]["d_c"] for t in taches if affectation[t] == 1)
+    return t_homme, t_cobot
+
+
+def rula_homme(taches, garde):
+    """RULA moyen du travail de l'homme, pondéré par la durée de chaque tâche."""
+    duree = sum(taches[t]["d_h"] for t in garde)
+    return round(sum(taches[t]["rula"] * taches[t]["d_h"] for t in garde) / duree, 2) if duree else 0
+
+
+def faire_plan(taches, takt=TAKT):
+    """Calcule le plan complet, prêt à publier sur plan/affectation."""
+    x = optimiser(taches, takt)
+    t_homme, t_cobot = temps(taches, x)
+    return {
+        "ts": time.time(),
+        "affectation": {t: "cobot" if x[t] else "homme" for t in taches},
+        "rula_avant": rula_homme(taches, list(taches)),
+        "rula_apres": rula_homme(taches, [t for t in taches if x[t] == 0]),
+        "t_homme": t_homme,
+        "t_cobot": t_cobot,
+    }
+
+
+if __name__ == "__main__":
+    avant = sum(t["d_h"] for t in TACHES_EXEMPLE.values())
+    print(f"Avant : homme seul = {avant} s (takt {TAKT} s)")
+
+    debut = time.perf_counter()
+    plan = faire_plan(TACHES_EXEMPLE)
+    duree = time.perf_counter() - debut
+
+    for t, qui in plan["affectation"].items():
+        print(f"  {t} {TACHES_EXEMPLE[t]['nom']:<28} -> {qui}")
+    print(f"Après : homme = {plan['t_homme']} s, cobot = {plan['t_cobot']} s, calcul en {duree:.2f} s")
+    print(f"RULA moyen de l'homme : {plan['rula_avant']} -> {plan['rula_apres']}")
+    assert plan["t_homme"] <= TAKT and plan["t_cobot"] <= TAKT and duree < 2
+    print("OK : homme et cobot sous le takt, calcul < 2 s")
