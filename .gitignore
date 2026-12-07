@@ -21,3 +21,20 @@ unity/**/Temp/
 unity/**/Logs/
 unity/**/obj/
 vision/models/
+# --- Unity : fichiers locaux de l'editeur ---
+unity/**/UserSettings/
+unity/**/*.csproj
+unity/**/*.sln
+unity/**/*.slnx
+unity/**/.vs/
+
+# --- Unity : fichiers lourds ou regenerables ---
+# Ouvrier Mixamo : libre d'usage dans le projet, mais on ne redistribue pas le FBX brut
+unity/**/Assets/Personnages/
+unity/**/Assets/Personnages.meta
+# Maillages UR5e : recrees par le menu ErgoShare a partir de RobotSources/
+unity/**/Assets/Robots/
+unity/**/Assets/Robots.meta
+
+# Exception a la regle data/ : les donnees du UR5e sont necessaires au menu
+!unity/**/RobotSources/UR5e/Data/
