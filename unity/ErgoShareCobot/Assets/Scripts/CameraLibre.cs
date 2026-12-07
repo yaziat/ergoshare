@@ -9,7 +9,7 @@ public class CameraLibre : MonoBehaviour
     public float sensibilite = 0.15f;
     float lacet, tangage;
 
-    void Start()
+    void OnEnable()   // aussi au retour de la vue « ouvrier » : repartir de l'angle actuel
     {
         var e = transform.eulerAngles;
         lacet = e.y;

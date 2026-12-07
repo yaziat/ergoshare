@@ -3,6 +3,7 @@
 // l'ouvrier Mixamo qui prend les pièces dans le bac bas (tâche T1), puis la ligne de convoyage,
 // d'autres cellules UR5e automatiques, des centres d'usinage, des racks et l'éclairage du hall.
 // La scène « Poste » (menu Construire le poste) n'est pas modifiée.
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -25,6 +26,8 @@ public static class ConstruireUsine
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
         AssetDatabase.DeleteAsset($"{OUVRIER}/Ouvrier_Travail.controller");
         AssetDatabase.DeleteAsset($"{OUVRIER}/Ouvrier_Repos.controller");
+        AssetDatabase.DeleteAsset($"{OUVRIER}/Ouvrier_Pilote.controller");
+        pilotables.Clear();
 
         Batiment();
         var robot = PosteErgoShare();
@@ -102,7 +105,7 @@ public static class ConstruireUsine
     {
         var go = GameObject.CreatePrimitive(type);
         go.name = nom;
-        Object.DestroyImmediate(go.GetComponent<Collider>());
+        if (!statique) Object.DestroyImmediate(go.GetComponent<Collider>());   // le décor fixe garde son collider : les ouvriers ne traversent pas les machines
         go.transform.SetParent(parent, false);
         go.transform.localPosition = pos;
         go.transform.localScale = taille;
@@ -360,6 +363,9 @@ public static class ConstruireUsine
         var fin = Groupe("Fin_De_Ligne", l, new Vector3(8.8f, 0, 0));
         Palette(fin, new Vector3(0, 0, -0.7f), 3);
         Palette(fin, new Vector3(0, 0, 0.7f), 2);
+
+        // Un logisticien attend devant les palettes de fin de ligne
+        Ouvrier("Logisticien", l, new Vector3(8.8f, 0, -1.8f), 0f, false);
     }
 
     static void Palette(Transform parent, Vector3 pos, int couches)
@@ -521,6 +527,9 @@ public static class ConstruireUsine
         data.renderPostProcessing = true;
         data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
         cam.gameObject.AddComponent<CameraLibre>();
+        var controle = cam.gameObject.AddComponent<ControleOuvriers>();   // Tab = piloter un ouvrier
+        controle.ouvriers = pilotables.ToArray();
+        controle.controleurPilote = ControleurPilote();
     }
 
     // ================= L'ouvrier Mixamo =================
@@ -554,7 +563,46 @@ public static class ConstruireUsine
         anim.applyRootMotion = false;
         anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         anim.runtimeAnimatorController = Controleur(travail);
+
+        // Corps physique pour la marche au clavier : gravité + blocage par le décor
+        float s = go.transform.lossyScale.y;
+        var cc = go.AddComponent<CharacterController>();
+        cc.center = new Vector3(0, 0.9f / s, 0);
+        cc.height = 1.8f / s;
+        cc.radius = 0.25f / s;
+        cc.stepOffset = 0.3f / s;
+        cc.skinWidth = 0.02f / s;
+        pilotables.Add(cc);
         return go;
+    }
+
+    static readonly List<CharacterController> pilotables = new List<CharacterController>();
+
+    // Animator de l'ouvrier piloté : Repos <-> Marcher selon « Vitesse » (qui règle aussi le sens et l'allure du pas)
+    static AnimatorController ControleurPilote()
+    {
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath($"{OUVRIER}/Ouvrier_Pilote.controller");
+        ctrl.AddParameter("Vitesse", AnimatorControllerParameterType.Float);
+        var sm = ctrl.layers[0].stateMachine;
+        var repos = sm.AddState("Repos");
+        repos.motion = Clip("Repos");
+        var marcher = sm.AddState("Marcher");
+        marcher.motion = Clip("Marcher");
+        marcher.speedParameterActive = true;
+        marcher.speedParameter = "Vitesse";          // négatif = pas joués à l'envers (reculer)
+        sm.defaultState = repos;
+
+        var enAvant = repos.AddTransition(marcher);
+        enAvant.hasExitTime = false; enAvant.duration = 0.15f;
+        enAvant.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Vitesse");
+        var enArriere = repos.AddTransition(marcher);
+        enArriere.hasExitTime = false; enArriere.duration = 0.15f;
+        enArriere.AddCondition(AnimatorConditionMode.Less, -0.1f, "Vitesse");
+        var stop = marcher.AddTransition(repos);
+        stop.hasExitTime = false; stop.duration = 0.2f;
+        stop.AddCondition(AnimatorConditionMode.Greater, -0.1f, "Vitesse");
+        stop.AddCondition(AnimatorConditionMode.Less, 0.1f, "Vitesse");
+        return ctrl;
     }
 
     static AnimationClip Clip(string nom)
