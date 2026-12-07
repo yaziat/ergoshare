@@ -62,6 +62,6 @@ public class Arm : MonoBehaviour
     void OnGUI()
     {
         if (!clavier) return;
-        GUI.Label(new Rect(10, 10, 600, 25), $"Axe choisi : {noms[axe]} = {angles[axe]:0} deg   (pavé 1-6 = axe, flèches = tourner)");
+        AideEcran.Ligne(0, $"Cobot : axe {noms[axe]} = {angles[axe]:0}°   (pavé 1-6 = axe, flèches ← → = tourner)");
     }
 }

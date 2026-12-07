@@ -39,6 +39,7 @@ public class CameraLibre : MonoBehaviour
 
     void OnGUI()
     {
-        GUI.Label(new Rect(10, 32, 700, 25), "Caméra : clic droit maintenu + souris, Z Q S D = se déplacer, A / E = descendre / monter, Maj = vite");
+        if (!enabled) return;
+        AideEcran.Ligne(1, "Caméra libre : clic droit maintenu + souris, Z Q S D = se déplacer, A / E = descendre / monter");
     }
 }

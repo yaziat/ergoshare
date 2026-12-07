@@ -1,5 +1,5 @@
 // Usine - Piloter les ouvriers au clavier, en vue 3e personne (la caméra suit l'ouvrier choisi).
-// Tab = ouvrier suivant (après le dernier : retour à la caméra libre)
+// Clic gauche sur un ouvrier = le prendre · Tab = ouvrier suivant · Échap = retour à la caméra libre
 // Z / S = avancer / reculer · Q / D = tourner · Maj = marcher vite
 // (Touches physiques : sur AZERTY, Key.W = Z et Key.A = Q.) Les flèches et le pavé restent au cobot.
 using UnityEngine;
@@ -37,8 +37,11 @@ public class ControleOuvriers : MonoBehaviour
     void Update()
     {
         var k = Keyboard.current;
+        var m = Mouse.current;
         if (k == null || ouvriers.Length == 0) return;
         if (k.tabKey.wasPressedThisFrame) Choisir(choisi + 1 < ouvriers.Length ? choisi + 1 : -1);
+        if (k.escapeKey.wasPressedThisFrame) Choisir(-1);                       // Échap = caméra libre
+        if (m != null && m.leftButton.wasPressedThisFrame) CliquerOuvrier(m.position.ReadValue());
         if (choisi < 0) return;
 
         var cc = ouvriers[choisi];
@@ -63,6 +66,15 @@ public class ControleOuvriers : MonoBehaviour
         transform.LookAt(t.position + Vector3.up * 1.4f);
     }
 
+    // Clic gauche sur un ouvrier = le prendre (son CharacterController sert de cible au rayon)
+    void CliquerOuvrier(Vector2 ecran)
+    {
+        var cam = GetComponent<Camera>();
+        if (cam == null || !Physics.Raycast(cam.ScreenPointToRay(ecran), out var hit, 200f)) return;
+        int i = System.Array.IndexOf(ouvriers, hit.collider as CharacterController);
+        if (i >= 0 && i != choisi) Choisir(i);
+    }
+
     void Choisir(int i)
     {
         if (choisi >= 0) Relacher(choisi);
@@ -85,7 +97,9 @@ public class ControleOuvriers : MonoBehaviour
 
     void OnGUI()
     {
-        string qui = choisi < 0 ? "aucun (caméra libre)" : ouvriers[choisi].name;
-        GUI.Label(new Rect(10, 54, 900, 25), $"Ouvrier piloté : {qui}   (Tab = changer, Z/S = avancer/reculer, Q/D = tourner, Maj = vite)");
+        string texte = choisi < 0
+            ? "Ouvriers : CLIQUE sur un ouvrier (ou Tab) pour le piloter"
+            : $"Ouvrier piloté : {ouvriers[choisi].name}   Z/S = avancer/reculer, Q/D = tourner, Maj = vite, Tab = suivant, Échap = caméra libre";
+        AideEcran.Ligne(2, texte, choisi >= 0);
     }
 }

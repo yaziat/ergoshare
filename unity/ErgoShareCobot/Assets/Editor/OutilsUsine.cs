@@ -1,4 +1,4 @@
-// J5 - Construit la scène « Poste » en un clic : menu ErgoShare > Construire le poste.
+// Outils partagés par le menu ErgoShare > Construire l'usine (le jumeau numérique de l'usine).
 // Script d'ÉDITEUR (dossier Editor) : il sert seulement dans Unity, pas dans le jeu.
 // Le cobot est un vrai UR5e : maillages officiels Universal Robots (BSD-3), dimensions de
 // default_kinematics.yaml, convertis du repère ROS vers Unity par RobotSources/UR5e/Data/*.bytes.
@@ -6,42 +6,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-public static class ConstruirePoste
+public static class OutilsUsine
 {
     const string DONNEES = "RobotSources/UR5e/Data";
     const string MAILLAGES = "Assets/Robots/UR5e";
-
-    [MenuItem("ErgoShare/Construire le poste")]
-    static void Construire()
-    {
-        if (EditorApplication.isPlaying) { Debug.LogError("Arrête d'abord le mode Play (bouton ■)."); return; }
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-
-        // --- Le poste ---
-        Forme(PrimitiveType.Plane,   "Sol",       null, new Vector3(0, 0, 0),    Vector3.one,                     Couleur("Sol", new Color(0.35f, 0.35f, 0.38f), 0, 0.3f));
-        Forme(PrimitiveType.Cube,    "Table",     null, new Vector3(0, 0.4f, 0), new Vector3(1.2f, 0.8f, 0.8f),   Couleur("Table", new Color(0.55f, 0.4f, 0.25f), 0, 0.2f));
-        var bleu = Couleur("Operateur", new Color(0.2f, 0.45f, 0.85f), 0, 0.3f);
-        Forme(PrimitiveType.Capsule, "Operateur", null, new Vector3(0, 0.9f, -1), new Vector3(0.5f, 0.9f, 0.5f), bleu);
-        Forme(PrimitiveType.Sphere,  "Tete",      null, new Vector3(0, 1.95f, -1), new Vector3(0.3f, 0.3f, 0.3f), bleu);
-
-        // --- Le cobot UR5e, posé sur la table, tourné vers le centre du poste ---
-        var robot = ConstruireUR5e();
-        robot.position = new Vector3(0.35f, 0.8f, 0.1f);
-        robot.rotation = Quaternion.Euler(0, -90, 0);
-
-        // --- La caméra regarde le poste de biais ---
-        var cam = Camera.main.transform;
-        cam.position = new Vector3(1.7f, 1.7f, -1.9f);
-        cam.LookAt(new Vector3(0.1f, 1.05f, -0.1f));
-
-        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Poste.unity");
-        Selection.activeTransform = robot;
-        Debug.Log("ErgoShare : scène Poste construite avec le UR5e (Assets/Scenes/Poste.unity)");
-    }
 
     // ---------- Le UR5e ----------
     // Chaque articulation = un pivot FIXE (position/orientation officielles) + un « Moteur » qui tourne.
@@ -160,16 +131,6 @@ public static class ConstruirePoste
         t.localPosition = position;
         t.localRotation = rotation;           // Scale reste 1,1,1 : sinon les enfants se déforment
         return t;
-    }
-
-    static void Forme(PrimitiveType type, string nom, Transform parent, Vector3 position, Vector3 taille, Material mat)
-    {
-        var go = GameObject.CreatePrimitive(type);
-        go.name = nom;
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = position;
-        go.transform.localScale = taille;
-        go.GetComponent<Renderer>().sharedMaterial = mat;
     }
 
     internal static Material Couleur(string nom, Color c, float metal, float lisse)

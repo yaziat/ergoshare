@@ -45,7 +45,7 @@ public static class ConstruireUsine
 
     // ================= Matériaux =================
     static Material M(string nom, float r, float g, float b, float metal = 0f, float lisse = 0.4f)
-        => ConstruirePoste.Couleur("Usine_" + nom, new Color(r, g, b), metal, lisse);
+        => OutilsUsine.Couleur("Usine_" + nom, new Color(r, g, b), metal, lisse);
 
     static Material Emissif(string nom, Color c, float intensite)
     {
@@ -249,7 +249,7 @@ public static class ConstruireUsine
         Cyl("Embase_Robot", etabli, new Vector3(0.35f, 0.81f, 0.1f), 0.2f, 0.02f, Sombre);
 
         // Le cobot UR5e pilotable (clavier aujourd'hui, ordres MQTT au J6)
-        var robot = ConstruirePoste.ConstruireUR5e();
+        var robot = OutilsUsine.ConstruireUR5e();
         robot.name = "UR5e_Poste (pilotable)";
         robot.SetParent(p, false);
         robot.localPosition = new Vector3(0.35f, 0.8f, 0.1f);
@@ -345,7 +345,7 @@ public static class ConstruireUsine
         {
             var cell = Groupe("Cellule_UR5e", l, new Vector3(c.x, 0, c.z));
             Bloc("Socle", cell, new Vector3(0, 0.4f, 0), new Vector3(0.45f, 0.8f, 0.45f), Sombre);
-            var r = ConstruirePoste.ConstruireUR5e();
+            var r = OutilsUsine.ConstruireUR5e();
             r.name = "UR5e_Auto";
             r.SetParent(cell, false);
             r.localPosition = new Vector3(0, 0.8f, 0);
@@ -635,7 +635,7 @@ public static class ConstruireUsine
     // Écran de l'IHM : un petit Gantt « homme / cobot » dessiné en pixels (rappel du J4)
     static Material MaterielIHM()
     {
-        ConstruirePoste.Dossier(TEXTURES);
+        OutilsUsine.Dossier(TEXTURES);
         string png = $"{TEXTURES}/IHM_Gantt.png";
         const int L = 512, H = 340;
         var tex = new Texture2D(L, H);
@@ -660,7 +660,7 @@ public static class ConstruireUsine
         System.IO.File.WriteAllBytes(png, tex.EncodeToPNG());
         Object.DestroyImmediate(tex);
         AssetDatabase.ImportAsset(png);
-        var mat = ConstruirePoste.Couleur("Usine_IHM_Ecran", Color.white, 0, 0.8f);
+        var mat = OutilsUsine.Couleur("Usine_IHM_Ecran", Color.white, 0, 0.8f);
         mat.shader = Shader.Find("Universal Render Pipeline/Unlit");
         mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(png));
         mat.SetColor("_BaseColor", Color.white * 1.3f);
