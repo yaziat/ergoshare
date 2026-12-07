@@ -23,6 +23,7 @@ topic read  ergo/pose
 topic read  hmi/commande
 topic write cobot/etat
 topic write securite/alerte
+topic read  plan/affectation
 
 # HMI : lit tout, n'écrit que les commandes du superviseur
 user hmi

@@ -1,0 +1,6 @@
+MQTTnet 4.3.7.1207 - client MQTT pour C# (utilisé par Assets/Scripts/MqttLink.cs, J6)
+
+Source   : https://www.nuget.org/packages/MQTTnet/4.3.7.1207
+Fichier  : lib/netstandard2.1/MQTTnet.dll du paquet (aucune dépendance pour .NET Standard 2.1)
+Contrôle : empreinte SHA-512 du paquet identique à celle publiée par nuget.org (2026-12-07)
+Licence  : MIT - https://github.com/dotnet/MQTTnet/blob/master/LICENSE
