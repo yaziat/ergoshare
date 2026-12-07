@@ -3,6 +3,7 @@ import time
 from pulp import LpProblem, LpMinimize, LpSolveStatus, lpSum, COIN_CMD
 
 TAKT = 60  # secondes : temps max pour une pièce
+SEUIL_RULA = 5  # RULA >= 5 : posture à risque, même si la tâche est courte
 
 # Exemple du cahier des charges : 68 s pour l'homme seul (takt 60 s).
 # Les "rula" ici sont des valeurs d'exemple : les vraies mesures (ergo/rula) les remplacent.
@@ -15,7 +16,7 @@ TACHES_EXEMPLE = {
 }
 
 
-def optimiser(taches, takt=TAKT):
+def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA):
     """taches = {id: {"d_h", "d_c", "rula", "faisable"}} -> {id: 0 ou 1}"""
     prob = LpProblem("ErgoShare", LpMinimize)
     # x[t] = 1 si le cobot prend la tâche, 0 si l'homme la garde
@@ -31,9 +32,16 @@ def optimiser(taches, takt=TAKT):
     for t in taches:
         if not taches[t]["faisable"]:
             prob += x[t] == 0
+    # Règle 4 : une tâche à risque (RULA >= seuil) va au cobot s'il sait la faire, même si elle est courte
+    if seuil is not None:
+        for t in taches:
+            if taches[t]["faisable"] and taches[t]["rula"] >= seuil:
+                prob += x[t] == 1
 
     resultat = prob.solve(COIN_CMD(msg=0))
     if resultat.status != LpSolveStatus.Optimal:
+        if seuil is not None:                     # trop de tâches à risque pour le takt du cobot :
+            return optimiser(taches, takt, None)  # on revient aux règles 1 à 3
         raise ValueError("Aucune répartition possible sous le takt")
     return {t: round(x[t].value()) for t in taches}
 
