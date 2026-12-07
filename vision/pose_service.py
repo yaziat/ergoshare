@@ -1,3 +1,4 @@
+import atexit
 import time
 from pathlib import Path
 import cv2
@@ -116,6 +117,21 @@ cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
 cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
+
+def fermer():
+    """Appelée À LA SORTIE, quoi qu'il arrive (q, erreur, Ctrl+C) : caméra, base et MQTT fermés proprement."""
+    cap.release()
+    cv2.destroyAllWindows()
+    detecteur.close()
+    base.close()
+    client.loop_stop()
+    client.disconnect()
+
+
+atexit.register(fermer)
+if not cap.isOpened():
+    raise SystemExit("Caméra introuvable ou déjà utilisée (Teams, Zoom, navigateur...) : ferme l'autre application puis relance.")
+
 print("Touches : 1 à 5 = démarrer la tâche T1 à T5 | s = arrêter la mesure | q = quitter")
 dernier_bras = None        # dernières valeurs fiables du bras (bras, avant-bras)
 neutre = {"bras": 0.0, "tronc": 0.0, "cou": 0.0}   # posture droite de référence (touche c)
@@ -130,6 +146,7 @@ ANGLES = ("bras", "avant-bras", "tronc", "cou")
 while True:
     ok, frame = cap.read()                         # image en mémoire seulement
     if not ok:
+        print("Caméra perdue (débranchée ou prise par une autre application) : arrêt.")
         break
 
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)   # OpenCV = BGR, MediaPipe = RGB
@@ -226,6 +243,10 @@ while True:
     cv2.imshow("ErgoShare - squelette (q pour quitter)", frame)
     touche = cv2.waitKey(1) & 0xFF
     if touche == ord("q"):
+        if not mesure.en_cours:
+            break
+        print(f"Mesure {mesure.tache} en cours : s = l'enregistrer puis q, ou Q (Maj+q) = quitter SANS l'enregistrer")
+    if touche == ord("Q"):
         break
     if ord("1") <= touche <= ord("5"):
         if mesure.en_cours:
@@ -247,10 +268,4 @@ while True:
     elif touche == ord("c") and bruts and not mode_face:
         neutre = {k: sum(b[k] for b in bruts) / len(bruts) for k in neutre}   # moyenne sur ~0,5 s
         print("Calibration : posture droite =", {k: round(v) for k, v in neutre.items()})
-
-cap.release()
-cv2.destroyAllWindows()
-detecteur.close()
-base.close()
-client.loop_stop()
-client.disconnect()
+# Rien à fermer ici : fermer() s'en charge (enregistrée avec atexit).
