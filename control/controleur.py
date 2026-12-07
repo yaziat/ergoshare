@@ -25,11 +25,13 @@ POSES = {
 }
 
 # Ce que le cobot sait faire : chaque tâche = une suite de gestes (action, pose).
-# T3 (contrôle visuel) et T5 (étiqueter) n'y sont pas : l'optimiseur ne les donne jamais au cobot.
+# Les 5 tâches : le cobot sait tout faire (l'optimiseur choisit lesquelles il prend).
 GESTES = {
     "T1": [("approcher", "au_dessus_bac"), ("prendre", "bac_bas"), ("remonter", "au_dessus_bac"), ("deposer", "etabli")],
     "T2": [("approcher", "etabli"), ("visser", "vissage"), ("degager", "attente")],
+    "T3": [("approcher", "etabli"), ("inspecter", "vissage"), ("degager", "attente")],
     "T4": [("prendre", "etabli"), ("lever", "haut"), ("poser", "etagere"), ("degager", "attente")],
+    "T5": [("approcher", "etabli"), ("etiqueter", "vissage"), ("degager", "attente")],
 }
 
 

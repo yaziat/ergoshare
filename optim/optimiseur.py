@@ -7,12 +7,14 @@ SEUIL_RULA = 5  # RULA >= 5 : posture à risque, même si la tâche est courte
 
 # Exemple du cahier des charges : 68 s pour l'homme seul (takt 60 s).
 # Les "rula" ici sont des valeurs d'exemple : les vraies mesures (ergo/rula) les remplacent.
+# Le cobot sait faire les 5 tâches (choix de Yazid, J6 : T3 et T5 mesurées parmi les plus pénibles) ;
+# la règle 2 (takt du cobot) l'empêche quand même de tout prendre (86 s > 60 s).
 TACHES_EXEMPLE = {
     "T1": {"nom": "Prendre la pièce (bac bas)", "d_h": 16, "d_c": 18, "rula": 5, "faisable": 1},
     "T2": {"nom": "Visser 4 vis",               "d_h": 14, "d_c": 30, "rula": 3, "faisable": 1},
-    "T3": {"nom": "Contrôle visuel",            "d_h": 10, "d_c": 10, "rula": 2, "faisable": 0},
+    "T3": {"nom": "Contrôle visuel",            "d_h": 10, "d_c": 10, "rula": 2, "faisable": 1},
     "T4": {"nom": "Poser le carton en hauteur", "d_h": 18, "d_c": 16, "rula": 6, "faisable": 1},
-    "T5": {"nom": "Étiqueter",                  "d_h": 10, "d_c": 12, "rula": 2, "faisable": 0},
+    "T5": {"nom": "Étiqueter",                  "d_h": 10, "d_c": 12, "rula": 2, "faisable": 1},
 }
 
 
