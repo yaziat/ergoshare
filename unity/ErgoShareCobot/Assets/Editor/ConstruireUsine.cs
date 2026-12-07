@@ -52,7 +52,7 @@ public static class ConstruireUsine
         var mat = M(nom, c.r * 0.3f, c.g * 0.3f, c.b * 0.3f, 0f, 0.5f);
         mat.EnableKeyword("_EMISSION");
         mat.SetColor("_EmissionColor", c * intensite);
-        mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;   // sinon URP retire _EMISSION à la validation
         EditorUtility.SetDirty(mat);
         return mat;
     }

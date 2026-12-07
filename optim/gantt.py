@@ -11,6 +11,7 @@ from optim.optimiseur import TACHES_EXEMPLE, TAKT
 
 def couleur(rula):
     """Vert = léger, orange = à surveiller, rouge = pénible (niveaux d'action RULA)."""
+    rula = round(rula, 1)   # même arrondi que l'étiquette : « 2.0 » affiché = vert
     return "#2e7d32" if rula <= 2 else "#ef6c00" if rula <= 4 else "#c62828"
 
 
