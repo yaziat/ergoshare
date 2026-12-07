@@ -257,6 +257,8 @@ public static class ConstruireUsine
         robot.localPosition = new Vector3(0.35f, 0.8f, 0.1f);
         robot.localRotation = Quaternion.Euler(0, -90, 0);
         Pince(robot.GetComponent<Arm>());
+        robot.gameObject.AddComponent<MqttLink>();         // J6 : relié au broker (compte cobot)
+        robot.gameObject.AddComponent<RecepteurCobot>();   // J6 : exécute cobot/cmd, répond sur cobot/etat
 
         // Bac bas (tâche T1 « Prendre la pièce, bac bas » : RULA 5, confiée au cobot par l'optimiseur)
         var bleu = M("Bac_Bleu", 0.08f, 0.33f, 0.72f, 0f, 0.35f);
