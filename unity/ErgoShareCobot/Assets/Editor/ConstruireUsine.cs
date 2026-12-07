@@ -53,6 +53,7 @@ public static class ConstruireUsine
         mat.EnableKeyword("_EMISSION");
         mat.SetColor("_EmissionColor", c * intensite);
         mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;   // sinon URP retire _EMISSION à la validation
+        BaseShaderGUI.SetMaterialKeywords(mat);   // écrit déjà ce que URP réécrirait → plus de faux changements
         EditorUtility.SetDirty(mat);
         return mat;
     }
@@ -71,6 +72,7 @@ public static class ConstruireUsine
         mat.renderQueue = (int)RenderQueue.Transparent;
         mat.SetShaderPassEnabled("DepthOnly", false);
         mat.SetShaderPassEnabled("ShadowCaster", false);
+        BaseShaderGUI.SetMaterialKeywords(mat);   // écrit déjà ce que URP réécrirait → plus de faux changements
         EditorUtility.SetDirty(mat);
         return mat;
     }
@@ -664,6 +666,7 @@ public static class ConstruireUsine
         mat.shader = Shader.Find("Universal Render Pipeline/Unlit");
         mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(png));
         mat.SetColor("_BaseColor", Color.white * 1.3f);
+        BaseShaderGUI.SetMaterialKeywords(mat);   // écrit déjà ce que URP réécrirait → plus de faux changements
         EditorUtility.SetDirty(mat);
         return mat;
     }
