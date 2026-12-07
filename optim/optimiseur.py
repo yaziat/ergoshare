@@ -19,9 +19,10 @@ TACHES_EXEMPLE = {
 }
 
 
-def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA, ecart=ECART_MAX):
+def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA, ecart=ECART_MAX, forcer=()):
     """taches = {id: {"d_h", "d_c", "rula", "faisable"}} -> {id: 0 ou 1}
-    ecart=None : pas de règle d'équilibre (mode fatigue : le cobot peut prendre la majorité du travail)."""
+    ecart=None : pas de règle d'équilibre (mode fatigue : le cobot peut prendre la majorité du travail).
+    forcer : tâches où la posture se dégrade (fatigue) -> données au cobot."""
     prob = LpProblem("ErgoShare", LpMinimize)
     # x[t] = 1 si le cobot prend la tâche, 0 si l'homme la garde
     x = {t: prob.add_variable(f"x_{t}", cat="Binary") for t in taches}
@@ -43,6 +44,10 @@ def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA, ecart=ECART_MAX):
         for t in taches:
             if taches[t]["faisable"] and taches[t]["rula"] >= seuil:
                 prob += x[t] == 1
+    # Règle 6 (mode fatigue) : une tâche où la posture se dégrade va au cobot (il sait toutes les faire)
+    for t in forcer:
+        if t in taches and taches[t]["faisable"]:
+            prob += x[t] == 1
     # Règle 5 (mode normal) : équilibre, l'écart de temps entre l'homme et le cobot reste sous la limite
     if ecart is not None:
         prob += t_homme - t_cobot <= ecart
@@ -50,10 +55,13 @@ def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA, ecart=ECART_MAX):
 
     resultat = prob.solve(COIN_CMD(msg=0))
     if resultat.status != LpSolveStatus.Optimal:
-        if ecart is not None:                           # équilibre impossible : on le lâche en premier
-            return optimiser(taches, takt, seuil, None)  # (la santé de l'ouvrier passe avant l'équilibre)
-        if seuil is not None:                           # trop de tâches à risque pour le takt du cobot :
-            return optimiser(taches, takt, None, None)  # on revient aux règles 1 à 3
+        # Impossible sous le takt : on lâche les règles une par une, de la moins importante à la plus importante
+        if ecart is not None:                                   # 1) l'équilibre (règle 5)
+            return optimiser(taches, takt, seuil, None, forcer)
+        if forcer:                                              # 2) les tâches fatiguées (règle 6)
+            return optimiser(taches, takt, seuil, None, ())
+        if seuil is not None:                                   # 3) les tâches à risque (règle 4)
+            return optimiser(taches, takt, None, None, ())      # -> il reste les règles 1 à 3
         raise ValueError("Aucune répartition possible sous le takt")
     return {t: round(x[t].value()) for t in taches}
 
@@ -81,14 +89,16 @@ def baisse(avant, apres):
     return round(100 * (avant - apres) / avant) if avant else 0
 
 
-def faire_plan(taches, takt=TAKT, fatigue=False):
+def faire_plan(taches, takt=TAKT, fatigue=()):
     """Calcule le plan complet, prêt à publier sur plan/affectation.
-    fatigue=True : ouvrier fatigué, on lève la règle d'équilibre -> le cobot prend la majorité du travail."""
-    x = optimiser(taches, takt, ecart=None if fatigue else ECART_MAX)
+    fatigue = tâches où la posture se dégrade : mode fatigue, plus de règle d'équilibre,
+    et ces tâches vont au cobot (si ça reste sous le takt)."""
+    x = optimiser(taches, takt, ecart=None if fatigue else ECART_MAX, forcer=fatigue)
     t_homme, t_cobot = temps(taches, x)
     return {
         "ts": time.time(),
         "mode": "fatigue" if fatigue else "normal",
+        "taches_fatigue": sorted(fatigue),
         "affectation": {t: "cobot" if x[t] else "homme" for t in taches},
         "rula_avant": rula_homme(taches, list(taches)),
         "rula_apres": rula_homme(taches, [t for t in taches if x[t] == 0]),

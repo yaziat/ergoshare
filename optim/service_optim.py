@@ -43,12 +43,13 @@ def main():
     client.subscribe("ergo/rula", qos=1)
 
     def publier(raison):
-        fatigue = any(degradee.values())
+        fatigue = [t for t, d in degradee.items() if d]   # tâches où la posture se dégrade
         plan = faire_plan({t: {**v, "rula": rula.get(t, 1)} for t, v in taches.items()}, fatigue=fatigue)
         store.enregistrer_plan(base, plan)
         client.publish("plan/affectation", json.dumps(plan), qos=1, retain=True)   # le broker garde le dernier plan pour les retardataires
         cobot = [t for t, qui in plan["affectation"].items() if qui == "cobot"]
-        print(f"[{raison}] mode {plan['mode']} | cobot = {cobot} | homme {plan['t_homme']} s, cobot {plan['t_cobot']} s | "
+        mode = f"fatigue {fatigue}" if fatigue else "normal"
+        print(f"[{raison}] mode {mode} | cobot = {cobot} | homme {plan['t_homme']} s, cobot {plan['t_cobot']} s | "
               f"charge homme {plan['charge_avant']} -> {plan['charge_apres']} (-{baisse(plan['charge_avant'], plan['charge_apres'])} %)")
 
     publier("démarrage")
