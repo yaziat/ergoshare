@@ -288,6 +288,7 @@ public static class ConstruireUsine
         ecran.localRotation = Quaternion.Euler(12, 0, 0);
         Bloc("Boitier", ecran, Vector3.zero, new Vector3(0.6f, 0.42f, 0.05f), Sombre);
         var vue = Bloc("Affichage", ecran, new Vector3(0, 0, -0.027f), new Vector3(0.54f, 0.36f, 1f), MaterielIHM(), true, false, PrimitiveType.Quad);
+        ecran.gameObject.AddComponent<EcranIHM>();   // J6 : en Play, l'écran affiche le vrai plan (plan/affectation)
 
         // Zone de la cellule, clôture à l'arrière et sur le côté (l'avant reste ouvert : c'est un cobot)
         ZoneHachuree(p, new Vector3(0, 0, 0.1f), 4.2f, 3.2f);

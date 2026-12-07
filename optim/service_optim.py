@@ -41,7 +41,7 @@ def main():
     def publier(raison):
         plan = faire_plan({t: {**v, "rula": rula.get(t, 1)} for t, v in taches.items()})
         store.enregistrer_plan(base, plan)
-        client.publish("plan/affectation", json.dumps(plan), qos=1)
+        client.publish("plan/affectation", json.dumps(plan), qos=1, retain=True)   # le broker garde le dernier plan pour les retardataires
         cobot = [t for t, qui in plan["affectation"].items() if qui == "cobot"]
         print(f"[{raison}] cobot = {cobot} | homme {plan['t_homme']} s, cobot {plan['t_cobot']} s | "
               f"RULA homme {plan['rula_avant']} -> {plan['rula_apres']}")
