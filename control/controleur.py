@@ -13,15 +13,15 @@ VITESSE = 0.5          # fraction de la vitesse max du cobot (0 à 1)
 ATTENTE_MAX = 10       # secondes : sans réponse du cobot, on le signale et on passe à l'ordre suivant
 
 # Une pose = les 6 angles du bras (J1 à J6, en degrés).
-# PROVISOIRE : on les règle à l'étape 5 dans Unity (pavé 1-6 + flèches, on note les angles affichés).
+# Calculées (cinématique du UR5e de la scène Usine) : la pince arrive à < 2,5 cm de la cible, pointée vers le bas.
 POSES = {
-    "attente":       [0, -110, 100, -80, -90, 0],
-    "au_dessus_bac": [60, -100, 90, -80, -90, 0],
-    "bac_bas":       [60, -60, 110, -140, -90, 0],
-    "etabli":        [0, -80, 95, -105, -90, 0],
-    "vissage":       [0, -75, 100, -115, -90, 90],
-    "haut":          [-60, -130, 60, -20, -90, 0],
-    "etagere":       [-60, -120, 40, -10, -90, 0],
+    "attente":       [0, -110, 100, -80, -90, 0],     # repliée au-dessus de l'établi
+    "etabli":        [2, -80, 109, -117, -90, 0],     # 10 cm au-dessus des pièces de l'établi
+    "vissage":       [2, -72, 114, -128, -90, 0],     # sur la pièce (visser)
+    "au_dessus_bac": [153, -68, 113, -130, -90, 0],   # 25 cm au-dessus du bac (support à droite de l'établi)
+    "bac_bas":       [153, -38, 110, -155, -90, 0],   # dans le bac, sur une pièce
+    "haut":          [-129, -93, 52, -57, -89, 0],    # levée, à l'arrière, loin de l'ouvrier
+    "etagere":       [-90, -61, 36, -87, -87, 0],     # haute, vers la clôture du fond (poser le carton)
 }
 
 # Ce que le cobot sait faire : chaque tâche = une suite de gestes (action, pose).

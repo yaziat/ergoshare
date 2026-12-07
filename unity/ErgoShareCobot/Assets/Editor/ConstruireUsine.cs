@@ -262,7 +262,9 @@ public static class ConstruireUsine
 
         // Bac bas (tâche T1 « Prendre la pièce, bac bas » : RULA 5, confiée au cobot par l'optimiseur)
         var bleu = M("Bac_Bleu", 0.08f, 0.33f, 0.72f, 0f, 0.35f);
-        var bac = Groupe("Bac_Bas_T1", p, new Vector3(-1.0f, 0, 0.3f));
+        // Placé à portée du cobot (UR5e : 0,85 m max), sur un support bas à droite de l'établi
+        Bloc("Support_Bac", p, new Vector3(0.87f, 0.25f, -0.1f), new Vector3(0.5f, 0.5f, 0.4f), Acier);
+        var bac = Groupe("Bac_Bas_T1", p, new Vector3(0.87f, 0.5f, -0.1f));
         Bloc("Fond", bac, new Vector3(0, 0.02f, 0), new Vector3(0.5f, 0.04f, 0.4f), bleu);
         Bloc("Paroi_Av", bac, new Vector3(0, 0.15f, -0.19f), new Vector3(0.5f, 0.26f, 0.02f), bleu);
         Bloc("Paroi_Ar", bac, new Vector3(0, 0.15f, 0.19f), new Vector3(0.5f, 0.26f, 0.02f), bleu);
@@ -270,11 +272,12 @@ public static class ConstruireUsine
         Bloc("Paroi_D", bac, new Vector3(0.24f, 0.15f, 0), new Vector3(0.02f, 0.26f, 0.4f), bleu);
         for (int i = 0; i < 6; i++) Cyl("Piece", bac, new Vector3(-0.15f + (i % 3) * 0.15f, 0.07f, -0.08f + (i / 3) * 0.16f), 0.06f, 0.04f, piece);
 
-        // L'ouvrier réel (Mixamo) : il se penche vers le bac, puis se redresse, en boucle
-        Ouvrier("Ouvrier_Poste", p, new Vector3(-1.0f, 0, -0.32f), 0f, true);
-        var vert = M("Vert_Sol", 0.1f, 0.55f, 0.25f, 0f, 0.4f);
-        LigneSol(p, new Vector3(-1.0f, 0, -0.72f), new Vector3(0.7f, 0, 0.06f), vert);
-        LigneSol(p, new Vector3(-1.0f, 0, 0.0f), new Vector3(0.7f, 0, 0.06f), vert);
+        // L'ouvrier réel (Mixamo) : debout devant l'établi, face aux pièces (contrôle, étiquetage).
+        // Il ne se penche plus : le bac bas (T1) est maintenant du côté du cobot.
+        Ouvrier("Ouvrier_Poste", p, new Vector3(-0.2f, 0, -0.75f), 0f, false);
+        var vert = M("Vert_Sol", 0.1f, 0.55f, 0.25f, 0f, 0.4f);   // zone de travail de l'ouvrier
+        LigneSol(p, new Vector3(-0.2f, 0, -1.15f), new Vector3(0.7f, 0, 0.06f), vert);
+        LigneSol(p, new Vector3(-0.2f, 0, -0.45f), new Vector3(0.7f, 0, 0.06f), vert);
 
         // Pupitre IHM : le Gantt homme / cobot de l'optimiseur (J4) à côté de l'ouvrier
         // L'écran regarde vers l'ouvrier et la caméra (face visible = -z local, tournée de -65°)
