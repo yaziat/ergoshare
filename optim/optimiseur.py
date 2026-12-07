@@ -4,6 +4,7 @@ from pulp import LpProblem, LpMinimize, LpSolveStatus, lpSum, COIN_CMD
 
 TAKT = 60  # secondes : temps max pour une pièce
 SEUIL_RULA = 5  # RULA >= 5 : posture à risque, même si la tâche est courte
+ECART_MAX = 20  # secondes : mode normal, l'écart de temps homme / cobot ne dépasse pas 20 s (équilibre)
 
 # Exemple du cahier des charges : 68 s pour l'homme seul (takt 60 s).
 # Les "rula" ici sont des valeurs d'exemple : les vraies mesures (ergo/rula) les remplacent.
@@ -18,18 +19,21 @@ TACHES_EXEMPLE = {
 }
 
 
-def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA):
-    """taches = {id: {"d_h", "d_c", "rula", "faisable"}} -> {id: 0 ou 1}"""
+def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA, ecart=ECART_MAX):
+    """taches = {id: {"d_h", "d_c", "rula", "faisable"}} -> {id: 0 ou 1}
+    ecart=None : pas de règle d'équilibre (mode fatigue : le cobot peut prendre la majorité du travail)."""
     prob = LpProblem("ErgoShare", LpMinimize)
     # x[t] = 1 si le cobot prend la tâche, 0 si l'homme la garde
     x = {t: prob.add_variable(f"x_{t}", cat="Binary") for t in taches}
 
     # But : le moins de pénibilité possible pour l'homme
     prob += lpSum((1 - x[t]) * taches[t]["rula"] * taches[t]["d_h"] for t in taches)
+    t_homme = lpSum((1 - x[t]) * taches[t]["d_h"] for t in taches)
+    t_cobot = lpSum(x[t] * taches[t]["d_c"] for t in taches)
     # Règle 1 : l'homme finit avant le takt
-    prob += lpSum((1 - x[t]) * taches[t]["d_h"] for t in taches) <= takt
+    prob += t_homme <= takt
     # Règle 2 : le cobot finit avant le takt
-    prob += lpSum(x[t] * taches[t]["d_c"] for t in taches) <= takt
+    prob += t_cobot <= takt
     # Règle 3 : le cobot ne prend pas une tâche qu'il ne sait pas faire
     for t in taches:
         if not taches[t]["faisable"]:
@@ -39,11 +43,17 @@ def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA):
         for t in taches:
             if taches[t]["faisable"] and taches[t]["rula"] >= seuil:
                 prob += x[t] == 1
+    # Règle 5 (mode normal) : équilibre, l'écart de temps entre l'homme et le cobot reste sous la limite
+    if ecart is not None:
+        prob += t_homme - t_cobot <= ecart
+        prob += t_cobot - t_homme <= ecart
 
     resultat = prob.solve(COIN_CMD(msg=0))
     if resultat.status != LpSolveStatus.Optimal:
-        if seuil is not None:                     # trop de tâches à risque pour le takt du cobot :
-            return optimiser(taches, takt, None)  # on revient aux règles 1 à 3
+        if ecart is not None:                           # équilibre impossible : on le lâche en premier
+            return optimiser(taches, takt, seuil, None)  # (la santé de l'ouvrier passe avant l'équilibre)
+        if seuil is not None:                           # trop de tâches à risque pour le takt du cobot :
+            return optimiser(taches, takt, None, None)  # on revient aux règles 1 à 3
         raise ValueError("Aucune répartition possible sous le takt")
     return {t: round(x[t].value()) for t in taches}
 
@@ -60,15 +70,30 @@ def rula_homme(taches, garde):
     return round(sum(taches[t]["rula"] * taches[t]["d_h"] for t in garde) / duree, 2) if duree else 0
 
 
-def faire_plan(taches, takt=TAKT):
-    """Calcule le plan complet, prêt à publier sur plan/affectation."""
-    x = optimiser(taches, takt)
+def charge_homme(taches, garde):
+    """Pénibilité totale de l'homme = somme RULA × durée de ses tâches (c'est ce que l'optimiseur minimise).
+    Plus parlant que la moyenne : la moyenne peut monter alors que l'homme a beaucoup moins de travail pénible."""
+    return round(sum(taches[t]["rula"] * taches[t]["d_h"] for t in garde), 1)
+
+
+def baisse(avant, apres):
+    """Baisse en % (ex. 246.6 -> 60.1 = 76 %)."""
+    return round(100 * (avant - apres) / avant) if avant else 0
+
+
+def faire_plan(taches, takt=TAKT, fatigue=False):
+    """Calcule le plan complet, prêt à publier sur plan/affectation.
+    fatigue=True : ouvrier fatigué, on lève la règle d'équilibre -> le cobot prend la majorité du travail."""
+    x = optimiser(taches, takt, ecart=None if fatigue else ECART_MAX)
     t_homme, t_cobot = temps(taches, x)
     return {
         "ts": time.time(),
+        "mode": "fatigue" if fatigue else "normal",
         "affectation": {t: "cobot" if x[t] else "homme" for t in taches},
         "rula_avant": rula_homme(taches, list(taches)),
         "rula_apres": rula_homme(taches, [t for t in taches if x[t] == 0]),
+        "charge_avant": charge_homme(taches, list(taches)),
+        "charge_apres": charge_homme(taches, [t for t in taches if x[t] == 0]),
         "t_homme": t_homme,
         "t_cobot": t_cobot,
     }
@@ -85,6 +110,7 @@ if __name__ == "__main__":
     for t, qui in plan["affectation"].items():
         print(f"  {t} {TACHES_EXEMPLE[t]['nom']:<28} -> {qui}")
     print(f"Après : homme = {plan['t_homme']} s, cobot = {plan['t_cobot']} s, calcul en {duree:.2f} s")
-    print(f"RULA moyen de l'homme : {plan['rula_avant']} -> {plan['rula_apres']}")
+    print(f"Charge de l'homme (RULA × durée) : {plan['charge_avant']} -> {plan['charge_apres']} "
+          f"(-{baisse(plan['charge_avant'], plan['charge_apres'])} %)")
     assert plan["t_homme"] <= TAKT and plan["t_cobot"] <= TAKT and duree < 2
     print("OK : homme et cobot sous le takt, calcul < 2 s")

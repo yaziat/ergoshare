@@ -7,7 +7,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from common.mqtt_securise import connecter
 from db import store
-from optim.optimiseur import TACHES_EXEMPLE, faire_plan
+from optim.optimiseur import TACHES_EXEMPLE, baisse, faire_plan
+
+HAUSSE_FATIGUE = 1.0   # RULA d'une tâche >= sa meilleure valeur + 1 point : la posture se dégrade = fatigue
 
 
 def lire_bilan(payload, taches):
@@ -32,6 +34,8 @@ def main():
     # RULA : valeurs d'exemple, remplacées par les vraies mesures déjà en base
     rula = {t: v["rula"] for t, v in TACHES_EXEMPLE.items() if t in taches}
     rula.update({t: r for t, r in store.dernier_rula(base).items() if t in taches})
+    meilleur = dict(rula)        # meilleure posture connue de chaque tâche (RULA le plus bas)
+    degradee = {}                # tâche -> True si sa posture s'est dégradée (fatigue)
 
     boite = queue.Queue()                             # le fil MQTT dépose, la boucle principale traite
     client = connecter("optim")
@@ -39,12 +43,13 @@ def main():
     client.subscribe("ergo/rula", qos=1)
 
     def publier(raison):
-        plan = faire_plan({t: {**v, "rula": rula.get(t, 1)} for t, v in taches.items()})
+        fatigue = any(degradee.values())
+        plan = faire_plan({t: {**v, "rula": rula.get(t, 1)} for t, v in taches.items()}, fatigue=fatigue)
         store.enregistrer_plan(base, plan)
         client.publish("plan/affectation", json.dumps(plan), qos=1, retain=True)   # le broker garde le dernier plan pour les retardataires
         cobot = [t for t, qui in plan["affectation"].items() if qui == "cobot"]
-        print(f"[{raison}] cobot = {cobot} | homme {plan['t_homme']} s, cobot {plan['t_cobot']} s | "
-              f"RULA homme {plan['rula_avant']} -> {plan['rula_apres']}")
+        print(f"[{raison}] mode {plan['mode']} | cobot = {cobot} | homme {plan['t_homme']} s, cobot {plan['t_cobot']} s | "
+              f"charge homme {plan['charge_avant']} -> {plan['charge_apres']} (-{baisse(plan['charge_avant'], plan['charge_apres'])} %)")
 
     publier("démarrage")
     print("En attente des bilans sur ergo/rula… (Ctrl+C pour quitter)")
@@ -60,6 +65,10 @@ def main():
                 continue
             tache, valeur = lu
             rula[tache] = valeur
+            degradee[tache] = valeur >= meilleur.get(tache, valeur) + HAUSSE_FATIGUE
+            meilleur[tache] = min(meilleur.get(tache, valeur), valeur)
+            if degradee[tache]:
+                print(f"Fatigue : la posture de {tache} se dégrade ({valeur}, meilleure {meilleur[tache]})")
             publier(f"nouveau RULA {tache} = {valeur}")
     except KeyboardInterrupt:
         pass

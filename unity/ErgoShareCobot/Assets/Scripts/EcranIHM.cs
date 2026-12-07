@@ -21,7 +21,9 @@ public class EcranIHM : MonoBehaviour
                           Cobot = new Color(0.95f, 0.55f, 0.1f), Gris = new Color(0.25f, 0.28f, 0.32f);
 
     public class Plan { public Dictionary<string, string> affectation = new Dictionary<string, string>();
-                        public float rulaAvant, rulaApres, tHomme, tCobot; }
+                        public float rulaAvant, rulaApres, tHomme, tCobot;
+                        public float chargeAvant, chargeApres; public bool aCharge;   // charge = somme RULA × durée
+                        public bool fatigue; }   // mode fatigue : le cobot prend la majorité du travail
 
     readonly Dictionary<string, (Image barre, Text qui)> lignes = new Dictionary<string, (Image, Text)>();
     Text etat, bilan;
@@ -64,6 +66,9 @@ public class EcranIHM : MonoBehaviour
         if (plan.affectation.Count == 0) return null;
         if (!Nombre(json, "rula_avant", 0, 7, out plan.rulaAvant) || !Nombre(json, "rula_apres", 0, 7, out plan.rulaApres) ||
             !Nombre(json, "t_homme", 0, 600, out plan.tHomme) || !Nombre(json, "t_cobot", 0, 600, out plan.tCobot)) return null;
+        // Charge de l'homme : affichée à la place de la moyenne (absente d'un ancien plan -> on montre la moyenne)
+        plan.aCharge = Nombre(json, "charge_avant", 0, 5000, out plan.chargeAvant) && Nombre(json, "charge_apres", 0, 5000, out plan.chargeApres);
+        plan.fatigue = Regex.IsMatch(json, "\"mode\"\\s*:\\s*\"fatigue\"");   // absent ou autre valeur = normal
         return plan;
     }
 
@@ -84,8 +89,13 @@ public class EcranIHM : MonoBehaviour
             barre.color = !connu ? Gris : q == "cobot" ? Cobot : Homme;
             qui.text = !connu ? "-" : q == "cobot" ? "COBOT" : "HOMME";
         }
-        bilan.text = $"RULA homme : {plan.rulaAvant:0.0} → {plan.rulaApres:0.0}     Homme {plan.tHomme:0} s · Cobot {plan.tCobot:0} s (takt 60 s)";
-        etat.text = $"Dernier plan reçu à {System.DateTime.Now:HH:mm:ss}";
+        string penibilite = plan.aCharge
+            ? $"Charge homme : {plan.chargeAvant:0} → {plan.chargeApres:0} (-{(plan.chargeAvant > 0 ? 100 * (plan.chargeAvant - plan.chargeApres) / plan.chargeAvant : 0):0} %)"
+            : $"RULA homme : {plan.rulaAvant:0.0} → {plan.rulaApres:0.0}";
+        bilan.text = $"{penibilite}     Homme {plan.tHomme:0} s · Cobot {plan.tCobot:0} s (takt 60 s)";
+        etat.text = (plan.fatigue ? "Mode FATIGUE : le cobot soulage l'ouvrier" : "Mode normal : homme / cobot équilibrés")
+                    + $"  ·  plan reçu à {System.DateTime.Now:HH:mm:ss}";
+        etat.color = plan.fatigue ? Cobot : Color.white;
     }
 
     // L'écran en UI « World Space » posé devant la dalle (0,54 × 0,36 m), face au même côté qu'elle.

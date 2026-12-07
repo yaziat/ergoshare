@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from db import store
-from optim.optimiseur import TACHES_EXEMPLE, TAKT
+from optim.optimiseur import TACHES_EXEMPLE, TAKT, baisse, charge_homme
 
 
 def couleur(rula):
@@ -49,6 +49,8 @@ if __name__ == "__main__":
     base.close()
     for t in taches:
         taches[t]["rula"] = rula.get(t, 1)
+    avant = charge_homme(taches, list(taches))
+    apres = charge_homme(taches, [t for t, qui in plan["affectation"].items() if qui == "homme"])
     print(f"Dernier plan : homme {plan['t_homme']} s, cobot {plan['t_cobot']} s, "
-          f"RULA homme {plan['rula_avant']} -> {plan['rula_apres']}")
+          f"charge homme {avant} -> {apres} (-{baisse(avant, apres)} %)")
     figure_gantt(taches, plan["affectation"]).show()   # s'ouvre dans le navigateur, aucun fichier gardé
