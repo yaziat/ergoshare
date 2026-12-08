@@ -257,11 +257,18 @@ public static class ConstruireUsine
         Pince(robot.GetComponent<Arm>());
         robot.gameObject.AddComponent<MqttLink>();         // J6 : relié au broker (compte cobot)
         robot.gameObject.AddComponent<RecepteurCobot>();   // J6 : exécute cobot/cmd, répond sur cobot/etat
+        robot.gameObject.AddComponent<CobotObjets>();      // J6 : pendant SES tâches, il prend, visse, contrôle, étiquette la pièce
+        var bras = robot.GetComponent<Arm>();
+        bras.angles = new float[] { 57, -139, 120, -71, -90, 0 };   // départ = pose « attente » (au-dessus de SA zone)
+        bras.Appliquer();
 
         // Bac bas (tâche T1 « Prendre la pièce, bac bas » : RULA 5, confiée au cobot par l'optimiseur)
         var bleu = M("Bac_Bleu", 0.08f, 0.33f, 0.72f, 0f, 0.35f);
         // Placé à portée du cobot (UR5e : 0,85 m max), sur un support bas à droite de l'établi
         Bloc("Support_Bac", p, new Vector3(0.87f, 0.25f, -0.1f), new Vector3(0.5f, 0.5f, 0.4f), Acier);
+        // T4 du cobot : son carton attend sur un support à côté du bac, il le pose sur l'étagère haute du fond
+        Bloc("Support_Carton", p, new Vector3(0.87f, 0.25f, 0.35f), new Vector3(0.4f, 0.5f, 0.3f), Acier);
+        CartonFerme("Carton_Cobot", p, new Vector3(0.87f, 0.5f, 0.35f));
         var bac = Groupe("Bac_Bas_T1", p, new Vector3(0.87f, 0.5f, -0.1f));
         Bloc("Fond", bac, new Vector3(0, 0.02f, 0), new Vector3(0.5f, 0.04f, 0.4f), bleu);
         Bloc("Paroi_Av", bac, new Vector3(0, 0.15f, -0.19f), new Vector3(0.5f, 0.26f, 0.02f), bleu);
@@ -325,17 +332,10 @@ public static class ConstruireUsine
         Bloc("Caoutchouc", tapisSol, new Vector3(0, 0.008f, 0), new Vector3(0.9f, 0.016f, 0.55f), Noir, true, false);
         foreach (var sz in new[] { -0.265f, 0.265f }) Bloc("Bord_Jaune", tapisSol, new Vector3(0, 0.017f, sz), new Vector3(0.9f, 0.002f, 0.02f), Jaune, true, false);
 
-        // T1 / T2 / T3 / T5 : gabarit de serrage, avec un boîtier alu en place (« Piece », visée par le cobot)
-        var gab = Groupe("Gabarit", etabli, new Vector3(-0.15f, 0.80f, -0.05f));
-        Bloc("Semelle", gab, new Vector3(0, 0.01f, 0), new Vector3(0.24f, 0.02f, 0.2f), Acier);
-        Bloc("Butee_G", gab, new Vector3(-0.068f, 0.03f, 0), new Vector3(0.012f, 0.02f, 0.11f), Jaune);
-        Bloc("Butee_Ar", gab, new Vector3(0, 0.03f, 0.053f), new Vector3(0.15f, 0.02f, 0.012f), Jaune);
-        foreach (var sx in new[] { -0.095f, 0.095f }) Cyl("Pion", gab, new Vector3(sx, 0.03f, -0.075f), 0.012f, 0.02f, Inox);
-        var sauterelle = Groupe("Sauterelle", gab, new Vector3(0.098f, 0.02f, 0.06f));     // bride de serrage rapide
-        Bloc("Socle", sauterelle, new Vector3(0, 0.01f, 0), new Vector3(0.03f, 0.02f, 0.04f), Sombre);
-        var levier = Bloc("Levier", sauterelle, new Vector3(0, 0.045f, -0.01f), new Vector3(0.012f, 0.06f, 0.012f), Rouge);
-        levier.transform.localRotation = Quaternion.Euler(-35, 0, 0);
-        Boitier("Piece", etabli, new Vector3(-0.15f, 0.82f, -0.05f));
+        // Gabarit partagé (T1 / T2 / T3 / T5) avec LA pièce du cycle (« Piece ») : homme et cobot y travaillent chacun à son tour
+        GabaritSerrage("Gabarit", etabli, new Vector3(-0.15f, 0.80f, -0.05f));
+        Boitier("Piece", etabli, new Vector3(-0.15f, 0.82f, -0.05f)).gameObject.AddComponent<Produit>();   // vis, voyant, étiquettes de la pièce
+
 
         // T2 : visseuse sans fil debout sur sa batterie + bac à vis
         var vis = Groupe("Visseuse", etabli, new Vector3(-0.45f, 0.80f, -0.2f), 20f);
@@ -458,6 +458,20 @@ public static class ConstruireUsine
         Bloc("Bande_Blanche", rebut, new Vector3(0, 0.3f, -0.152f), new Vector3(0.22f, 0.06f, 0.002f), Blanc, true, false);
     }
 
+    // Gabarit de serrage : semelle, butées jaunes, pions de centrage, bride rapide (sauterelle) rouge
+    static void GabaritSerrage(string nom, Transform parent, Vector3 pos)
+    {
+        var gab = Groupe(nom, parent, pos);
+        Bloc("Semelle", gab, new Vector3(0, 0.01f, 0), new Vector3(0.24f, 0.02f, 0.2f), Acier);
+        Bloc("Butee_G", gab, new Vector3(-0.068f, 0.03f, 0), new Vector3(0.012f, 0.02f, 0.11f), Jaune);
+        Bloc("Butee_Ar", gab, new Vector3(0, 0.03f, 0.053f), new Vector3(0.15f, 0.02f, 0.012f), Jaune);
+        foreach (var sx in new[] { -0.095f, 0.095f }) Cyl("Pion", gab, new Vector3(sx, 0.03f, -0.075f), 0.012f, 0.02f, Inox);
+        var sauterelle = Groupe("Sauterelle", gab, new Vector3(0.098f, 0.02f, 0.06f));
+        Bloc("Socle", sauterelle, new Vector3(0, 0.01f, 0), new Vector3(0.03f, 0.02f, 0.04f), Sombre);
+        var levier = Bloc("Levier", sauterelle, new Vector3(0, 0.045f, -0.01f), new Vector3(0.012f, 0.06f, 0.012f), Rouge);
+        levier.transform.localRotation = Quaternion.Euler(-35, 0, 0);
+    }
+
     // Boîtier alu (corps + couvercle + 4 trous de vis) posé par le dessous à « bas » : dessus à +4,7 cm
     static Transform Boitier(string nom, Transform parent, Vector3 bas)
     {
@@ -507,6 +521,9 @@ public static class ConstruireUsine
         Bloc("Pince_Corps", bride, new Vector3(0, 0.045f, 0), new Vector3(0.09f, 0.05f, 0.05f), noir, false);
         Bloc("Doigt_G", bride, new Vector3(-0.025f, 0.095f, 0), new Vector3(0.012f, 0.05f, 0.025f), Inox, false);
         Bloc("Doigt_D", bride, new Vector3(0.025f, 0.095f, 0), new Vector3(0.012f, 0.05f, 0.025f), Inox, false);
+        // Caméra de vision sur la pince (T3 contrôle visuel par le cobot)
+        Bloc("Camera_Vision", bride, new Vector3(0.065f, 0.05f, 0), new Vector3(0.035f, 0.03f, 0.045f), noir, false);
+        Cyl("Objectif", bride, new Vector3(0.065f, 0.07f, 0), 0.02f, 0.012f, Vitre, false);
     }
 
     // ================= 3. Ligne de convoyage + cellules UR5e automatiques =================

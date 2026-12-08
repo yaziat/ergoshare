@@ -11,13 +11,15 @@ public static class VerifierPoses
     // Mêmes valeurs que POSES dans control/controleur.py
     static readonly (string nom, float[] angles)[] Poses =
     {
-        ("attente",       new float[] { 0, -110, 100, -80, -90, 0 }),
-        ("etabli",        new float[] { 2, -80, 109, -117, -90, 0 }),
-        ("vissage",       new float[] { 2, -72, 114, -128, -90, 0 }),
-        ("au_dessus_bac", new float[] { 153, -68, 113, -130, -90, 0 }),
-        ("bac_bas",       new float[] { 153, -38, 110, -155, -90, 0 }),
-        ("haut",          new float[] { -129, -93, 52, -57, -89, 0 }),
-        ("etagere",       new float[] { -90, -61, 36, -87, -87, 0 }),
+        ("attente",          new float[] { 57, -139, 120, -71, -90, 0 }),
+        ("etabli",           new float[] { 2, -81, 111, -119, -90, 0 }),
+        ("vissage",          new float[] { 2, -74, 116, -132, -90, 0 }),
+        ("au_dessus_bac",    new float[] { 153, -68, 113, -130, -90, 0 }),
+        ("bac_bas",          new float[] { 153, -38, 110, -155, -90, 0 }),
+        ("au_dessus_carton", new float[] { 192, -59, 111, -142, -90, 0 }),
+        ("carton",           new float[] { 192, -36, 108, -161, -90, 0 }),
+        ("haut",             new float[] { 231, -93, 52, -57, -89, 0 }),
+        ("etagere",          new float[] { 270, -61, 36, -87, -87, 0 }),
     };
 
     [MenuItem("ErgoShare/Vérifier les poses du cobot")]
@@ -29,10 +31,12 @@ public static class VerifierPoses
         var avant = (float[])arm.angles.Clone();
 
         var cibles = new Dictionary<string, Vector3>();
-        var etabli = GameObject.Find("Poste_ErgoShare/Etabli");
         var bac = GameObject.Find("Poste_ErgoShare/Bac_Bas_T1");
-        if (etabli != null) cibles["piece_etabli"] = Haut(etabli.transform, 1);
+        var piece = GameObject.Find("Poste_ErgoShare/Etabli/Piece");
+        var carton = GameObject.Find("Poste_ErgoShare/Carton_Cobot");
+        if (piece != null) cibles["piece_gabarit"] = Dessus(piece.transform);
         if (bac != null) cibles["piece_bac"] = Haut(bac.transform, 4);
+        if (carton != null) cibles["carton"] = Dessus(carton.transform);
 
         var sb = new StringBuilder();
         foreach (var c in cibles) sb.AppendLine($"{c.Key} : dessus = {F(c.Value)}");
@@ -59,8 +63,13 @@ public static class VerifierPoses
     {
         var pieces = new List<Transform>();
         foreach (Transform t in groupe) if (t.name == "Piece") pieces.Add(t);
-        var p = pieces[Mathf.Min(n, pieces.Count - 1)];
-        float haut = p.position.y;                          // boîtier = groupe : le dessus = le plus haut de ses rendus
+        return Dessus(pieces[Mathf.Min(n, pieces.Count - 1)]);
+    }
+
+    // Dessus d'un objet (groupe) : le plus haut de ses rendus
+    static Vector3 Dessus(Transform p)
+    {
+        float haut = p.position.y;
         foreach (var r in p.GetComponentsInChildren<Renderer>()) haut = Mathf.Max(haut, r.bounds.max.y);
         return new Vector3(p.position.x, haut, p.position.z);
     }

@@ -1,26 +1,25 @@
-// J6 - L'ouvrier travaille sur les VRAIS objets du poste : il exécute en boucle SES tâches du plan
-// (plan/affectation = « homme »), chacune pendant sa durée d_h.
+// J6 - L'ouvrier travaille sur les VRAIS objets du poste, à SON tour : le cycle T1 → T5 suit le plan,
+// et quand une tâche est à l'homme, le cobot reçoit « attendre » et nous prévient (RecepteurCobot.TravailHomme).
+// Le reste du temps, il recule d'un pas et regarde la pince du cobot.
 // Chaque tâche est une chorégraphie : selon l'avancement f (0 → 1), on calcule où sont les objets
-// (boîtier, visseuse, vis, carton, étiquette) et où vont ses mains, son regard et son buste (IK Humanoid).
+// (pièce, visseuse, vis, carton, étiquette) et où vont ses mains, son regard et son buste (IK Humanoid).
 // Besoin : « IK Pass » coché sur la couche de son Animator (fait par Construire l'usine).
-using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Animator))]
 public class OuvrierTravail : MonoBehaviour
 {
-    [Tooltip("Le lien MQTT de la scène (trouvé tout seul si vide)")]
-    public MqttLink lien;
-    [Tooltip("Durée homme de chaque tâche T1..T5, en secondes (comme l'optimiseur)")]
-    public float[] durees = { 16f, 14f, 10f, 18f, 10f };
-    [Tooltip("1 = temps réel ; plus grand = cycle accéléré pour la démo")]
-    public float acceleration = 1f;
+    [Tooltip("Le cobot du poste (trouvé tout seul si vide)")]
+    public RecepteurCobot cobot;
+    [Tooltip("Pas en arrière quand le cobot travaille (m)")]
+    public float recul = 0.3f;
 
     Animator anim;
     RuntimeAnimatorController controleurTravail;      // son Animator « à son poste »
-    readonly List<int> mesTaches = new List<int>();   // index 0..4 des tâches données à l'homme
-    int courante = -1;                                 // -1 = pas de plan : il attend
-    float debut, poids;                                // poids IK 0..1 (fondu doux)
+    Transform pince;                                   // bride du cobot : il la regarde pendant que le cobot travaille
+    int courante = -1;                                 // tâche en cours (0..4), -1 = il regarde le cobot
+    float debut, duree, poids, poidsRegard, ecart;     // poids IK des mains / du regard (fondus doux), recul actuel 0..1
+    Vector3 placeTravail;                              // sa place devant le gabarit
 
     // Cibles calculées par la chorégraphie, puis valeurs lissées appliquées par l'IK
     Vector3 cibleD, cibleG, cibleRegard; float ciblePenche, cibleAccroupi;
@@ -34,27 +33,31 @@ public class OuvrierTravail : MonoBehaviour
         public void Remettre() { t.SetParent(parent, true); t.SetPositionAndRotation(pos, rot); }
     }
     Objet piece, visseuse, stock, carton, etiquette;
-    Transform zoneEntree, emplacement, loupe;
-    Renderer voyant; Color voyantGris;
-    readonly GameObject[] vis = new GameObject[4];
+    Produit produit;                                   // LA pièce du cycle : vis, voyant, étiquettes (partagée avec le cobot)
+    Transform emplacement, loupe;
     bool pret;
 
     static readonly Vector3 PointeVisseuse = new Vector3(0f, 0.15f, 0.15f);    // bout de l'embout (repère de la visseuse)
     static readonly Quaternion VisseuseVerticale = Quaternion.Euler(90f, 0f, 0f); // embout vers le bas
-    const float HautBoitier = 0.047f, CentreBoitier = 0.0235f;
+    const float HautBoitier = Produit.HautBoitier, CentreBoitier = 0.0235f;
 
     void Start()
     {
         anim = GetComponent<Animator>();
         controleurTravail = anim.runtimeAnimatorController;
-        if (lien == null) lien = FindAnyObjectByType<MqttLink>();
-        if (lien != null) lien.MessageRecu += Recevoir;
+        placeTravail = transform.position;
+        if (cobot == null) cobot = FindAnyObjectByType<RecepteurCobot>();
+        if (cobot != null)
+        {
+            cobot.TravailHomme += AMonTour;
+            pince = cobot.GetComponent<Arm>().moteurs[5];
+        }
         TrouverObjets();
     }
 
     void OnDestroy()
     {
-        if (lien != null) lien.MessageRecu -= Recevoir;
+        if (cobot != null) cobot.TravailHomme -= AMonTour;
     }
 
     void TrouverObjets()
@@ -68,85 +71,64 @@ public class OuvrierTravail : MonoBehaviour
         }
         var tp = T("Etabli/Piece"); var tv = T("Etabli/Visseuse"); var ts = T("Bac_Bas_Ouvrier/Bac/Piece_Stock");
         var tc = T("Etabli/Carton_T4"); var te = T("Etabli/Derouleur_Etiquettes/Etiquette");
-        zoneEntree = T("Etabli/Zone_Entree"); emplacement = T("Etagere_Ouvrier/Emplacement");
+        emplacement = T("Etagere_Ouvrier/Emplacement");
         loupe = T("Etabli/Lampe_Loupe/Tete");
-        var tl = T("Etabli/Voyant_Controle/Lampe");
-        if (tp == null || tv == null || ts == null || tc == null || te == null || zoneEntree == null || emplacement == null || loupe == null || tl == null) return;
+        produit = tp != null ? tp.GetComponent<Produit>() : null;
+        if (tp == null || tv == null || ts == null || tc == null || te == null || emplacement == null || loupe == null || produit == null) return;
 
         piece = new Objet(tp); visseuse = new Objet(tv); stock = new Objet(ts); carton = new Objet(tc); etiquette = new Objet(te);
-        voyant = tl.GetComponent<Renderer>();
-        voyant.material = new Material(voyant.sharedMaterial);          // copie : on change sa couleur en Play seulement
-        voyantGris = voyant.material.GetColor("_BaseColor");
-
-        // 4 têtes de vis, cachées : elles apparaissent quand il visse (T2)
-        var matVis = T("Etabli/Bac_Vis/Vis")?.GetComponent<Renderer>().sharedMaterial;
-        for (int i = 0; i < 4; i++)
-        {
-            var v = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(v.GetComponent<Collider>());
-            v.name = "Vis_Posee";
-            v.transform.SetParent(tp, false);
-            v.transform.localScale = new Vector3(0.011f, 0.002f, 0.011f);    // tête : Ø 11 mm, 4 mm
-            if (matVis != null) v.GetComponent<Renderer>().sharedMaterial = matVis;
-            v.SetActive(false);
-            vis[i] = v;
-        }
         pret = true;
     }
 
-    // Même lecture prudente que l'écran IHM : un plan invalide est ignoré.
-    void Recevoir(string topic, string texte)
+    // Le cobot est replié : à nous (tâche « T1 »… « T5 », durée d_h envoyée par le contrôleur)
+    void AMonTour(string id, float d)
     {
-        if (topic != "plan/affectation") return;
-        var plan = EcranIHM.LirePlan(texte);
-        if (plan == null) return;
-        mesTaches.Clear();
-        for (int i = 0; i < EcranIHM.Taches.Length; i++)
-            if (plan.affectation.TryGetValue(EcranIHM.Taches[i].id, out var qui) && qui == "homme") mesTaches.Add(i);
-        ToutRemettre();
-        courante = mesTaches.Count > 0 ? 0 : -1;
-        if (courante >= 0) Debuter(mesTaches[0]);
+        int i = System.Array.FindIndex(EcranIHM.Taches, t => t.id == id);
+        if (i < 0 || d <= 0f) return;
+        courante = i; duree = d;
+        Debuter(i);
     }
 
     bool Pilote => anim.runtimeAnimatorController != controleurTravail;   // pris au clavier (Tab) : il ne travaille plus
 
     void Update()
     {
-        bool travaille = courante >= 0 && !Pilote && pret;
-        poids = Mathf.MoveTowards(poids, travaille ? 1f : 0f, 2f * Time.deltaTime);
-        if (!travaille) return;
+        if (Pilote) { poids = poidsRegard = 0f; return; }
+        bool travaille = courante >= 0 && pret;
+        float s = Time.time - debut;
+        if (travaille && s >= duree) { courante = -1; travaille = false; }   // tâche finie : il recule et regarde le cobot
 
-        int tache = mesTaches[courante];
-        float s = (Time.time - debut) * acceleration;
-        if (s >= durees[tache])
+        poids = Mathf.MoveTowards(poids, travaille ? 1f : 0f, 2f * Time.deltaTime);
+        poidsRegard = Mathf.MoveTowards(poidsRegard, 1f, 2f * Time.deltaTime);
+        ecart = Mathf.MoveTowards(ecart, travaille ? 0f : 1f, 1.5f * Time.deltaTime);
+        transform.position = placeTravail - transform.forward * (recul * Mathf.SmoothStep(0f, 1f, ecart));
+
+        if (travaille) Choregraphie(courante, Mathf.Clamp01(s / duree));
+        else
         {
-            courante = (courante + 1) % mesTaches.Count;   // tâche suivante, puis on recommence le cycle
-            tache = mesTaches[courante];
-            Debuter(tache);
-            s = 0f;
+            cibleD = ReposD; cibleG = ReposG; ciblePenche = 0f; cibleAccroupi = 0f;
+            if (pince != null) cibleRegard = pince.TransformPoint(0f, 0.12f, 0f);   // il suit la pince des yeux
         }
-        Choregraphie(tache, Mathf.Clamp01(s / durees[tache]));
     }
 
-    // Début d'une tâche : ses objets reviennent à leur place de départ
+    // Début d'une tâche : ses objets sont prêts
     void Debuter(int tache)
     {
         debut = Time.time;
         if (!pret) return;
         switch (tache)
         {
-            case 0: stock.Remettre(); break;
-            case 1: visseuse.Remettre(); foreach (var v in vis) v.SetActive(false); break;
-            case 2: piece.Remettre(); voyant.material.SetColor("_BaseColor", voyantGris); voyant.material.DisableKeyword("_EMISSION"); break;
+            case 0:                                            // une pièce neuve, prise dans SON bac bas
+                produit.Neuve();
+                stock.t.gameObject.SetActive(false);
+                piece.t.SetParent(piece.parent, true);
+                piece.t.SetPositionAndRotation(stock.pos, stock.rot);
+                break;
+            case 1: visseuse.Remettre(); produit.RetirerVis(); break;
+            case 2: piece.Remettre(); produit.VoyantGris(); break;
             case 3: carton.Remettre(); break;
-            case 4: etiquette.Remettre(); break;
+            case 4: produit.RetirerEtiquettes(); break;
         }
-    }
-
-    void ToutRemettre()
-    {
-        if (!pret) return;
-        piece.Remettre(); visseuse.Remettre(); stock.Remettre(); carton.Remettre(); etiquette.Remettre();
     }
 
     // ---------- La chorégraphie de chaque tâche ----------
@@ -169,13 +151,13 @@ public class OuvrierTravail : MonoBehaviour
         }
     }
 
-    // T1 : s'accroupit, prend un boîtier dans le bac bas (main droite), le pose dans la zone d'entrée
+    // T1 : s'accroupit, prend LA pièce dans son bac bas (main droite), la pose dans le gabarit
     void PrendreBacBas(float f)
     {
-        Vector3 a = stock.pos, b = zoneEntree.position;
+        Vector3 a = stock.pos, b = piece.pos;
         Vector3 milieu = (a + b) / 2f + Haut * 0.3f;
         Vector3 p = Chemin(f, (0.32f, a), (0.52f, milieu), (0.72f, b));
-        stock.t.SetPositionAndRotation(p, stock.rot);
+        piece.t.SetPositionAndRotation(p, Quaternion.Slerp(stock.rot, piece.rot, Mathf.InverseLerp(0.32f, 0.72f, f)));
         Vector3 prise = p + new Vector3(0f, HautBoitier + 0.05f, -0.02f);       // main sur le dessus du boîtier
         cibleD = f < 0.3f ? Chemin(f, (0f, ReposD), (0.18f, a + Haut * 0.25f), (0.3f, prise))
                : f < 0.74f ? prise
@@ -206,6 +188,7 @@ public class OuvrierTravail : MonoBehaviour
             int i = Mathf.Min(3, (int)((f - a) / seg));
             float u = (f - a - i * seg) / seg;
             Vector3 depart = i == 0 ? Trou(0) + Haut * 0.04f : Trou(i - 1) + Haut * 0.006f;
+            var vis = produit.Vis;
             for (int j = 0; j < 4; j++) vis[j].SetActive(j < i || (j == i && u >= 0.3f));
             for (int j = 0; j < i; j++) Placer(vis[j], Trou(j), 0f, 0f);
             if (u < 0.3f)
@@ -224,7 +207,7 @@ public class OuvrierTravail : MonoBehaviour
         }
         else
         {
-            for (int j = 0; j < 4; j++) { vis[j].SetActive(true); Placer(vis[j], Trou(j), 0f, 0f); }
+            for (int j = 0; j < 4; j++) { produit.Vis[j].SetActive(true); Placer(produit.Vis[j], Trou(j), 0f, 0f); }
             float t = Mathf.SmoothStep(0f, 1f, (f - b) / (0.95f - b));
             if (t >= 1f) visseuse.Remettre();
             else visseuse.t.SetPositionAndRotation(Vector3.Lerp(PosPour(Trou(3) + Haut * 0.006f), visseuse.pos, t) + Haut * 0.08f * Mathf.Sin(Mathf.PI * t),
@@ -261,12 +244,7 @@ public class OuvrierTravail : MonoBehaviour
         else if (f >= 0.75f && f < 0.9f) { float t = Mathf.SmoothStep(0f, 1f, (f - 0.75f) / 0.15f); c = Vector3.Lerp(cI, c0, t) + Haut * 0.08f * Mathf.Sin(Mathf.PI * t); }
         piece.t.SetPositionAndRotation(c - r * (Haut * CentreBoitier), r);
 
-        if (f >= 0.9f && !voyant.material.IsKeywordEnabled("_EMISSION"))      // contrôle OK
-        {
-            voyant.material.SetColor("_BaseColor", new Color(0.1f, 0.9f, 0.2f));
-            voyant.material.EnableKeyword("_EMISSION");
-            voyant.material.SetColor("_EmissionColor", new Color(0.1f, 1f, 0.2f) * 3f);
-        }
+        if (f >= 0.9f && !produit.ControleOK) produit.VoyantVert();          // contrôle OK
 
         Vector3 cd = piece.t.TransformPoint(0.1f, 0.04f, 0f), cg = piece.t.TransformPoint(-0.1f, 0.04f, 0f);
         bool tient = f >= 0.15f && f < 0.9f;
@@ -321,8 +299,8 @@ public class OuvrierTravail : MonoBehaviour
     {
         anim.SetIKPositionWeight(AvatarIKGoal.RightHand, poids);
         anim.SetIKPositionWeight(AvatarIKGoal.LeftHand, poids);
-        anim.SetLookAtWeight(poids * 0.85f, 0.2f, 0.7f);
-        if (poids <= 0f || courante < 0) { init = false; return; }
+        anim.SetLookAtWeight(poidsRegard * 0.85f, 0.2f, 0.7f);
+        if (poidsRegard <= 0f) { init = false; return; }
 
         float k = 1f - Mathf.Exp(-10f * Time.deltaTime);   // les mains suivent la cible, sans saut
         if (!init) { mainD = cibleD; mainG = cibleG; regard = cibleRegard; penche = ciblePenche; accroupi = cibleAccroupi; init = true; }
@@ -331,6 +309,9 @@ public class OuvrierTravail : MonoBehaviour
         regard = Vector3.Lerp(regard, cibleRegard, k);
         penche = Mathf.Lerp(penche, ciblePenche, k);
         accroupi = Mathf.Lerp(accroupi, cibleAccroupi, k);
+
+        anim.SetLookAtPosition(regard);
+        if (poids <= 0f) return;                          // il regarde le cobot : bras et buste libres (animation de repos)
 
         // Pieds : on garde leur place animée, le buste se penche / descend par-dessus (les genoux plient)
         var pg = anim.GetIKPosition(AvatarIKGoal.LeftFoot); var rg = anim.GetIKRotation(AvatarIKGoal.LeftFoot);
@@ -345,7 +326,6 @@ public class OuvrierTravail : MonoBehaviour
 
         anim.SetIKPosition(AvatarIKGoal.RightHand, mainD);
         anim.SetIKPosition(AvatarIKGoal.LeftHand, mainG);
-        anim.SetLookAtPosition(regard);
     }
 
     // ---------- Petits outils d'animation ----------
@@ -370,9 +350,9 @@ public class OuvrierTravail : MonoBehaviour
     {
         if (Pilote) return;
         string texte = courante < 0
-            ? "Ouvrier : attend le plan (plan/affectation)"
-            : $"Ouvrier : {EcranIHM.Taches[mesTaches[courante]].id} {EcranIHM.Taches[mesTaches[courante]].nom}" +
-              $"   ({(Time.time - debut) * acceleration:0} / {durees[mesTaches[courante]]:0} s)";
+            ? "Ouvrier : en retrait, il regarde le cobot (attend son tour)"
+            : $"Ouvrier : {EcranIHM.Taches[courante].id} {EcranIHM.Taches[courante].nom}" +
+              $"   ({Time.time - debut:0} / {duree:0} s)";
         AideEcran.Ligne(3, texte);
     }
 }
