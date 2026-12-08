@@ -60,7 +60,9 @@ public static class VerifierPoses
         var pieces = new List<Transform>();
         foreach (Transform t in groupe) if (t.name == "Piece") pieces.Add(t);
         var p = pieces[Mathf.Min(n, pieces.Count - 1)];
-        return p.position + Vector3.up * p.lossyScale.y;   // cylindre Unity : hauteur = 2 × scale.y
+        float haut = p.position.y;                          // boîtier = groupe : le dessus = le plus haut de ses rendus
+        foreach (var r in p.GetComponentsInChildren<Renderer>()) haut = Mathf.Max(haut, r.bounds.max.y);
+        return new Vector3(p.position.x, haut, p.position.z);
     }
 
     static string F(Vector3 v) => $"({v.x:0.000}, {v.y:0.000}, {v.z:0.000})";

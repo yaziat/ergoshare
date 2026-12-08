@@ -245,10 +245,8 @@ public static class ConstruireUsine
         foreach (var sx in new[] { -0.55f, 0.55f }) foreach (var sz in new[] { -0.35f, 0.35f })
             Bloc("Pied", etabli, new Vector3(sx, 0.375f, sz), new Vector3(0.05f, 0.75f, 0.05f), Acier);
         Bloc("Etagere", etabli, new Vector3(0, 0.15f, 0), new Vector3(1.1f, 0.03f, 0.7f), Acier);
-        Bloc("Plaque_Fixation", etabli, new Vector3(-0.15f, 0.81f, -0.05f), new Vector3(0.3f, 0.02f, 0.3f), Noir);
-        var piece = M("Piece_Alu", 0.75f, 0.76f, 0.78f, 0.9f, 0.6f);
-        for (int i = 0; i < 3; i++) Cyl("Piece", etabli, new Vector3(-0.25f + i * 0.1f, 0.84f, -0.05f), 0.06f, 0.04f, piece);
         Cyl("Embase_Robot", etabli, new Vector3(0.35f, 0.81f, 0.1f), 0.2f, 0.02f, Sombre);
+        PosteDetaille(p, etabli);   // J6 : vrais objets des 5 tâches + poste rangé (gabarit, visseuse, loupe, étiquettes, cartons…)
 
         // Le cobot UR5e pilotable (clavier aujourd'hui, ordres MQTT au J6)
         var robot = OutilsUsine.ConstruireUR5e();
@@ -270,7 +268,7 @@ public static class ConstruireUsine
         Bloc("Paroi_Ar", bac, new Vector3(0, 0.15f, 0.19f), new Vector3(0.5f, 0.26f, 0.02f), bleu);
         Bloc("Paroi_G", bac, new Vector3(-0.24f, 0.15f, 0), new Vector3(0.02f, 0.26f, 0.4f), bleu);
         Bloc("Paroi_D", bac, new Vector3(0.24f, 0.15f, 0), new Vector3(0.02f, 0.26f, 0.4f), bleu);
-        for (int i = 0; i < 6; i++) Cyl("Piece", bac, new Vector3(-0.15f + (i % 3) * 0.15f, 0.07f, -0.08f + (i / 3) * 0.16f), 0.06f, 0.04f, piece);
+        for (int i = 0; i < 6; i++) Boitier("Piece", bac, new Vector3(-0.15f + (i % 3) * 0.15f, 0.04f, -0.08f + (i / 3) * 0.16f));   // boîtiers alu bruts
 
         // L'ouvrier réel (Mixamo) : debout devant l'établi, face aux pièces (contrôle, étiquetage).
         // Il ne se penche plus : le bac bas (T1) est maintenant du côté du cobot.
@@ -308,6 +306,177 @@ public static class ConstruireUsine
         Bloc("Etiquette_Danger", armoire, new Vector3(-0.22f, 1.2f, -0.253f), new Vector3(0.12f, 0.12f, 0.005f), Jaune);
         Balise(armoire, new Vector3(0.3f, 2.0f, 0), 0);
         return robot;
+    }
+
+    // ================= Poste détaillé : les vrais objets des 5 tâches =================
+    // Positions alignées sur les poses mesurées du cobot (ErgoShare > Vérifier les poses) :
+    // pince « vissage » = (-0,15 ; 0,88 ; -0,05) au-dessus du gabarit, « etagere » = (0,21 ; 1,33 ; 0,84).
+    // Les objets qui bougeront (étapes 2 et 3) sont non statiques et gardent un nom stable.
+    static Material Alu        => M("Alu_Boitier", 0.78f, 0.80f, 0.82f, 0.9f, 0.55f);
+    static Material AluSombre  => M("Alu_Couvercle", 0.52f, 0.55f, 0.58f, 0.85f, 0.5f);
+    static Material Blanc      => M("Blanc", 0.92f, 0.92f, 0.9f, 0f, 0.3f);
+    static Material Rouge      => M("Rouge", 0.8f, 0.1f, 0.08f, 0f, 0.45f);
+    static Material OrangeOutil => M("Orange_Outil", 0.95f, 0.45f, 0.05f, 0.1f, 0.45f);
+
+    static void PosteDetaille(Transform p, Transform etabli)
+    {
+        // Tapis ESD vert sur la moitié « ouvrier » de l'établi + tapis anti-fatigue au sol
+        Bloc("Tapis_ESD", etabli, new Vector3(-0.22f, 0.8015f, -0.1f), new Vector3(0.74f, 0.003f, 0.56f), M("Tapis_ESD", 0.1f, 0.32f, 0.28f, 0f, 0.2f), true, false);
+        var tapisSol = Groupe("Tapis_Anti_Fatigue", p, new Vector3(-0.2f, 0, -0.8f));
+        Bloc("Caoutchouc", tapisSol, new Vector3(0, 0.008f, 0), new Vector3(0.9f, 0.016f, 0.55f), Noir, true, false);
+        foreach (var sz in new[] { -0.265f, 0.265f }) Bloc("Bord_Jaune", tapisSol, new Vector3(0, 0.017f, sz), new Vector3(0.9f, 0.002f, 0.02f), Jaune, true, false);
+
+        // T1 / T2 / T3 / T5 : gabarit de serrage, avec un boîtier alu en place (« Piece », visée par le cobot)
+        var gab = Groupe("Gabarit", etabli, new Vector3(-0.15f, 0.80f, -0.05f));
+        Bloc("Semelle", gab, new Vector3(0, 0.01f, 0), new Vector3(0.24f, 0.02f, 0.2f), Acier);
+        Bloc("Butee_G", gab, new Vector3(-0.068f, 0.03f, 0), new Vector3(0.012f, 0.02f, 0.11f), Jaune);
+        Bloc("Butee_Ar", gab, new Vector3(0, 0.03f, 0.053f), new Vector3(0.15f, 0.02f, 0.012f), Jaune);
+        foreach (var sx in new[] { -0.095f, 0.095f }) Cyl("Pion", gab, new Vector3(sx, 0.03f, -0.075f), 0.012f, 0.02f, Inox);
+        var sauterelle = Groupe("Sauterelle", gab, new Vector3(0.098f, 0.02f, 0.06f));     // bride de serrage rapide
+        Bloc("Socle", sauterelle, new Vector3(0, 0.01f, 0), new Vector3(0.03f, 0.02f, 0.04f), Sombre);
+        var levier = Bloc("Levier", sauterelle, new Vector3(0, 0.045f, -0.01f), new Vector3(0.012f, 0.06f, 0.012f), Rouge);
+        levier.transform.localRotation = Quaternion.Euler(-35, 0, 0);
+        Boitier("Piece", etabli, new Vector3(-0.15f, 0.82f, -0.05f));
+
+        // T2 : visseuse sans fil debout sur sa batterie + bac à vis
+        var vis = Groupe("Visseuse", etabli, new Vector3(-0.45f, 0.80f, -0.2f), 20f);
+        Bloc("Batterie", vis, new Vector3(0, 0.017f, 0), new Vector3(0.06f, 0.034f, 0.075f), Sombre, false);
+        Bloc("Poignee", vis, new Vector3(0, 0.085f, -0.005f), new Vector3(0.032f, 0.1f, 0.042f), OrangeOutil, false);
+        Bloc("Moteur", vis, new Vector3(0, 0.15f, 0.02f), new Vector3(0.042f, 0.046f, 0.12f), OrangeOutil, false);
+        Bloc("Gachette", vis, new Vector3(0, 0.115f, 0.022f), new Vector3(0.012f, 0.025f, 0.012f), Noir, false);
+        var mandrin = Cyl("Mandrin", vis, new Vector3(0, 0.15f, 0.095f), 0.03f, 0.035f, Sombre, false);
+        mandrin.transform.localRotation = Quaternion.Euler(90, 0, 0);
+        var embout = Cyl("Embout", vis, new Vector3(0, 0.15f, 0.13f), 0.006f, 0.04f, Inox, false);
+        embout.transform.localRotation = Quaternion.Euler(90, 0, 0);
+        var bacVis = Groupe("Bac_Vis", etabli, new Vector3(-0.44f, 0.80f, 0.12f));
+        Bloc("Fond", bacVis, new Vector3(0, 0.003f, 0), new Vector3(0.12f, 0.006f, 0.09f), Sombre);
+        foreach (var (pos, t) in new[] { (new Vector3(0, 0.015f, -0.044f), new Vector3(0.12f, 0.03f, 0.004f)), (new Vector3(0, 0.015f, 0.044f), new Vector3(0.12f, 0.03f, 0.004f)),
+                                         (new Vector3(-0.058f, 0.015f, 0), new Vector3(0.004f, 0.03f, 0.09f)), (new Vector3(0.058f, 0.015f, 0), new Vector3(0.004f, 0.03f, 0.09f)) })
+            Bloc("Paroi", bacVis, pos, t, Sombre);
+        for (int i = 0; i < 14; i++)
+            Cyl("Vis", bacVis, new Vector3(-0.045f + (i % 7) * 0.015f, 0.012f, -0.02f + (i / 7) * 0.035f + (i % 2) * 0.006f), 0.006f, 0.012f, Inox, false);
+
+        // T3 : lampe-loupe articulée (à gauche, hors du passage du cobot) + voyant du contrôle (gris = pas encore contrôlé)
+        var lampe = Groupe("Lampe_Loupe", etabli, Vector3.zero);
+        var a = new Vector3(-0.56f, 0.86f, 0.3f); var b = new Vector3(-0.52f, 1.28f, 0.16f); var c = new Vector3(-0.4f, 1.16f, -0.02f);
+        Bloc("Pince_Table", lampe, new Vector3(-0.56f, 0.82f, 0.3f), new Vector3(0.05f, 0.05f, 0.06f), Sombre);
+        Tube("Bras_Bas", lampe, a, b, 0.02f, Blanc);
+        Tube("Bras_Haut", lampe, b, c, 0.018f, Blanc);
+        Cyl("Rotule", lampe, b, 0.035f, 0.035f, Sombre);
+        var tete = Groupe("Tete", lampe, c);
+        tete.localRotation = Quaternion.Euler(0, 0, 18);
+        Cyl("Anneau", tete, Vector3.zero, 0.17f, 0.035f, Blanc);
+        Cyl("Led", tete, new Vector3(0, -0.012f, 0), 0.15f, 0.014f, Emissif("Loupe_Led", new Color(1f, 0.97f, 0.9f), 2.5f), true);
+        Cyl("Verre", tete, new Vector3(0, -0.02f, 0), 0.11f, 0.004f, Transparent("Verre_Loupe", new Color(0.8f, 0.9f, 1f, 0.3f)));
+        var voyant = Groupe("Voyant_Controle", etabli, new Vector3(-0.06f, 0.80f, -0.34f));
+        Bloc("Boitier", voyant, new Vector3(0, 0.02f, 0), new Vector3(0.06f, 0.04f, 0.04f), Sombre);
+        Cyl("Lampe", voyant, new Vector3(0, 0.05f, 0), 0.03f, 0.02f, M("Voyant_Off", 0.18f, 0.3f, 0.18f, 0f, 0.8f), false);
+
+        // T5 : dérouleur d'étiquettes (rouleau blanc, une étiquette qui dépasse)
+        var der = Groupe("Derouleur_Etiquettes", etabli, new Vector3(-0.47f, 0.80f, -0.02f), 90f);
+        Bloc("Corps", der, new Vector3(0, 0.035f, 0), new Vector3(0.08f, 0.07f, 0.11f), Sombre);
+        var rouleau = Cyl("Rouleau", der, new Vector3(0, 0.08f, 0.01f), 0.07f, 0.05f, Blanc);
+        rouleau.transform.localRotation = Quaternion.Euler(0, 0, 90);
+        Bloc("Etiquette", der, new Vector3(0, 0.05f, -0.06f), new Vector3(0.045f, 0.002f, 0.03f), Blanc, false);
+
+        // T4 : cartons prêts (pliés à plat + un carton monté) à droite, devant le cobot
+        var pile = Groupe("Cartons_A_Plat", etabli, new Vector3(0.12f, 0.80f, -0.3f));
+        for (int i = 0; i < 4; i++) Bloc("Carton_Plie", pile, new Vector3(0, 0.004f + i * 0.008f, 0), new Vector3(0.22f, 0.007f, 0.16f), Carton);
+        CartonFerme("Carton_T4", etabli, new Vector3(0.12f, 0.832f, -0.3f));
+
+        // Étagère haute derrière l'établi : la pince « etagere » pose le carton sur la planche haute (dessus à 1,23 m)
+        var et = Groupe("Etagere_Haute", p, new Vector3(0.2f, 0, 0.86f));
+        foreach (var sx in new[] { -0.6f, 0.6f }) foreach (var sz in new[] { -0.14f, 0.14f })
+            Bloc("Montant", et, new Vector3(sx, 0.75f, sz), new Vector3(0.04f, 1.5f, 0.04f), BleuRack);
+        Bloc("Planche_Basse", et, new Vector3(0, 0.45f, 0), new Vector3(1.24f, 0.03f, 0.32f), Orange);
+        Bloc("Planche_Haute", et, new Vector3(0, 1.215f, 0), new Vector3(1.24f, 0.03f, 0.32f), Orange);
+        Bloc("Barre_LED", et, new Vector3(0, 1.19f, -0.12f), new Vector3(1.1f, 0.012f, 0.025f), Emissif("LED_Blanc", Color.white, 1.5f), true, false);
+        Bloc("Emplacement", et, new Vector3(0, 1.231f, 0), new Vector3(0.26f, 0.002f, 0.2f), Jaune, true, false);   // place libre du carton
+        foreach (var x in new[] { -0.45f, -0.22f, 0.45f }) CartonFerme("Carton_Stocke", et, new Vector3(x, 1.23f, 0));
+        Color[] bacs = { new Color(0.08f, 0.33f, 0.72f), new Color(0.9f, 0.45f, 0.05f), new Color(0.1f, 0.55f, 0.25f), new Color(0.08f, 0.33f, 0.72f) };
+        for (int i = 0; i < bacs.Length; i++) PetitBac("Bac_Rangement", et, new Vector3(-0.42f + i * 0.28f, 0.465f, -0.02f), M("Bac_" + i, bacs[i].r, bacs[i].g, bacs[i].b, 0f, 0.35f));
+
+        // Panneau à outils (« shadow board ») sous la planche haute : chaque outil a sa silhouette peinte
+        var pan = Groupe("Panneau_Outils", et, new Vector3(0, 0.84f, 0.14f));
+        Bloc("Panneau", pan, Vector3.zero, new Vector3(1.16f, 0.7f, 0.012f), Blanc);
+        var silhouette = M("Silhouette", 0.25f, 0.25f, 0.27f, 0f, 0.3f);
+        (string nom, Vector3 pos, Vector3 taille, float rot, Material mat)[] outils =
+        {
+            ("Cle_Plate", new Vector3(-0.45f, 0.1f, 0), new Vector3(0.02f, 0.2f, 0.008f), 0f, Inox),
+            ("Cle_Plate", new Vector3(-0.39f, 0.08f, 0), new Vector3(0.02f, 0.17f, 0.008f), 0f, Inox),
+            ("Pince_Coupante", new Vector3(-0.25f, 0.05f, 0), new Vector3(0.05f, 0.18f, 0.012f), 10f, Rouge),
+            ("Tournevis", new Vector3(-0.1f, 0.08f, 0), new Vector3(0.018f, 0.22f, 0.018f), 0f, OrangeOutil),
+            ("Tournevis", new Vector3(-0.05f, 0.08f, 0), new Vector3(0.018f, 0.2f, 0.018f), 0f, BleuUR),
+            ("Cle_Dynamo", new Vector3(0.12f, 0.06f, 0), new Vector3(0.03f, 0.3f, 0.02f), -15f, Sombre),
+            ("Metre", new Vector3(0.32f, 0.1f, 0), new Vector3(0.07f, 0.07f, 0.035f), 0f, Jaune),
+            ("Cutter", new Vector3(0.45f, 0.1f, 0), new Vector3(0.025f, 0.14f, 0.012f), 0f, OrangeOutil),
+            ("Pistolet_Ruban", new Vector3(0.36f, -0.18f, 0), new Vector3(0.16f, 0.1f, 0.04f), 0f, Rouge),
+        };
+        foreach (var o in outils)
+        {
+            var s = Bloc("Silhouette", pan, o.pos + new Vector3(0, 0, -0.007f), o.taille + new Vector3(0.01f, 0.01f, -o.taille.z + 0.001f), silhouette, true, false);
+            s.transform.localRotation = Quaternion.Euler(0, 0, o.rot);
+            var t = Bloc(o.nom, pan, o.pos + new Vector3(0, 0, -0.008f - o.taille.z / 2f), o.taille, o.mat);
+            t.transform.localRotation = Quaternion.Euler(0, 0, o.rot);
+        }
+
+        // Fiche de poste (instruction de travail) devant l'ouvrier, sur le montant gauche de l'étagère
+        var fiche = Groupe("Fiche_De_Poste", et, new Vector3(-0.6f, 1.0f, -0.165f));
+        Bloc("Support", fiche, new Vector3(0, 0, 0.005f), new Vector3(0.23f, 0.31f, 0.006f), Sombre);
+        Bloc("Feuille", fiche, Vector3.zero, new Vector3(0.21f, 0.297f, 0.002f), Blanc, true, false);
+        Bloc("Titre", fiche, new Vector3(0, 0.125f, -0.002f), new Vector3(0.19f, 0.025f, 0.001f), BleuUR, true, false);
+        for (int i = 0; i < 9; i++)
+            Bloc("Ligne", fiche, new Vector3(-0.01f + (i % 3) * 0.01f, 0.08f - i * 0.024f, -0.002f), new Vector3(0.15f - (i % 3) * 0.02f, 0.006f, 0.001f), silhouette, true, false);
+
+        // Multiprise à l'arrière de l'établi, bacs sous l'établi, bac rebut rouge à gauche
+        var prise = Groupe("Multiprise", etabli, new Vector3(-0.25f, 0.80f, 0.36f));
+        Bloc("Corps", prise, new Vector3(0, 0.015f, 0), new Vector3(0.32f, 0.03f, 0.05f), Blanc);
+        for (int i = 0; i < 4; i++) Bloc("Prise", prise, new Vector3(-0.11f + i * 0.07f, 0.031f, 0), new Vector3(0.03f, 0.002f, 0.03f), Sombre, true, false);
+        Bloc("Interrupteur", prise, new Vector3(0.14f, 0.031f, 0), new Vector3(0.015f, 0.004f, 0.02f), Rouge, true, false);
+        for (int i = 0; i < 3; i++) PetitBac("Bac_Pieces", etabli, new Vector3(-0.35f + i * 0.35f, 0.165f, -0.05f), M("Bac_Bleu", 0.08f, 0.33f, 0.72f, 0f, 0.35f));
+        var rebut = Groupe("Bac_Rebut", p, new Vector3(-0.85f, 0, -0.15f));
+        Bloc("Cuve", rebut, new Vector3(0, 0.2f, 0), new Vector3(0.3f, 0.4f, 0.3f), Rouge);
+        Bloc("Bande_Blanche", rebut, new Vector3(0, 0.3f, -0.152f), new Vector3(0.22f, 0.06f, 0.002f), Blanc, true, false);
+    }
+
+    // Boîtier alu (corps + couvercle + 4 trous de vis) posé par le dessous à « bas » : dessus à +4,7 cm
+    static Transform Boitier(string nom, Transform parent, Vector3 bas)
+    {
+        var b = Groupe(nom, parent, bas);
+        Bloc("Corps", b, new Vector3(0, 0.02f, 0), new Vector3(0.12f, 0.04f, 0.09f), Alu, false);
+        Bloc("Couvercle", b, new Vector3(0, 0.043f, 0), new Vector3(0.115f, 0.006f, 0.085f), AluSombre, false);
+        foreach (var sx in new[] { -0.045f, 0.045f }) foreach (var sz in new[] { -0.03f, 0.03f })
+            Cyl("Trou", b, new Vector3(sx, 0.0465f, sz), 0.008f, 0.002f, Noir, false);
+        Bloc("Connecteur", b, new Vector3(0.062f, 0.02f, 0), new Vector3(0.006f, 0.015f, 0.03f), Noir, false);
+        return b;
+    }
+
+    // Carton fermé (20 × 10 × 14 cm) posé par le dessous, avec son ruban adhésif
+    static Transform CartonFerme(string nom, Transform parent, Vector3 bas)
+    {
+        var c = Groupe(nom, parent, bas);
+        Bloc("Boite", c, new Vector3(0, 0.05f, 0), new Vector3(0.2f, 0.1f, 0.14f), Carton, false);
+        Bloc("Ruban", c, new Vector3(0, 0.1005f, 0), new Vector3(0.2f, 0.002f, 0.04f), M("Ruban", 0.75f, 0.62f, 0.4f, 0f, 0.7f), false, false);
+        return c;
+    }
+
+    static void PetitBac(string nom, Transform parent, Vector3 bas, Material mat)
+    {
+        var b = Groupe(nom, parent, bas);
+        Bloc("Fond", b, new Vector3(0, 0.005f, 0), new Vector3(0.22f, 0.01f, 0.28f), mat);
+        Bloc("Paroi_Av", b, new Vector3(0, 0.05f, -0.135f), new Vector3(0.22f, 0.07f, 0.01f), mat);   // façade basse (prise facile)
+        Bloc("Paroi_Ar", b, new Vector3(0, 0.07f, 0.135f), new Vector3(0.22f, 0.13f, 0.01f), mat);
+        Bloc("Paroi_G", b, new Vector3(-0.105f, 0.06f, 0), new Vector3(0.01f, 0.11f, 0.28f), mat);
+        Bloc("Paroi_D", b, new Vector3(0.105f, 0.06f, 0), new Vector3(0.01f, 0.11f, 0.28f), mat);
+        Bloc("Etiquette", b, new Vector3(0, 0.05f, -0.141f), new Vector3(0.08f, 0.03f, 0.002f), Blanc, true, false);
+    }
+
+    // Cylindre tendu entre deux points (bras de lampe, tubes)
+    static GameObject Tube(string nom, Transform parent, Vector3 a, Vector3 b, float d, Material mat)
+    {
+        var go = Cyl(nom, parent, (a + b) / 2f, d, Vector3.Distance(a, b), mat);
+        go.transform.localRotation = Quaternion.FromToRotation(Vector3.up, b - a);
+        return go;
     }
 
     static void Pince(Arm arm)
