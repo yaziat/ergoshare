@@ -274,7 +274,9 @@ public static class ConstruireUsine
 
         // L'ouvrier réel (Mixamo) : debout devant l'établi, face aux pièces (contrôle, étiquetage).
         // Il ne se penche plus : le bac bas (T1) est maintenant du côté du cobot.
-        Ouvrier("Ouvrier_Poste", p, new Vector3(-0.2f, 0, -0.75f), 0f, false);
+        var ouvrierPoste = Ouvrier("Ouvrier_Poste", p, new Vector3(-0.2f, 0, -0.75f), 0f, false);
+        if (ouvrierPoste.GetComponent<Animator>() != null)
+            ouvrierPoste.AddComponent<OuvrierTravail>();   // J6 : il fait SES tâches du plan (gestes par IK)
         var vert = M("Vert_Sol", 0.1f, 0.55f, 0.25f, 0f, 0.4f);   // zone de travail de l'ouvrier
         LigneSol(p, new Vector3(-0.2f, 0, -1.15f), new Vector3(0.7f, 0, 0.06f), vert);
         LigneSol(p, new Vector3(-0.2f, 0, -0.45f), new Vector3(0.7f, 0, 0.06f), vert);
@@ -637,6 +639,9 @@ public static class ConstruireUsine
             var retour = repos.AddTransition(ramasser);  // … souffle un peu, recommence
             retour.hasExitTime = true; retour.exitTime = 0.35f; retour.duration = 0.3f;
         }
+        var couches = ctrl.layers;
+        couches[0].iKPass = true;                        // J6 : OuvrierTravail place les mains et le regard par IK
+        ctrl.layers = couches;
         return ctrl;
     }
 

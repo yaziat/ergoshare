@@ -11,8 +11,8 @@ public class EcranIHM : MonoBehaviour
     [Tooltip("Le lien MQTT de la scène (trouvé tout seul si vide)")]
     public MqttLink lien;
 
-    // Noms des tâches (comme TACHES_EXEMPLE de l'optimiseur)
-    static readonly (string id, string nom)[] Taches =
+    // Noms des tâches (comme TACHES_EXEMPLE de l'optimiseur) — aussi lus par OuvrierTravail
+    internal static readonly (string id, string nom)[] Taches =
     {
         ("T1", "Prendre la pièce (bac bas)"), ("T2", "Visser 4 vis"), ("T3", "Contrôle visuel"),
         ("T4", "Poser le carton en hauteur"), ("T5", "Étiqueter"),
