@@ -270,13 +270,12 @@ public static class ConstruireUsine
         Bloc("Paroi_D", bac, new Vector3(0.24f, 0.15f, 0), new Vector3(0.02f, 0.26f, 0.4f), bleu);
         for (int i = 0; i < 6; i++) Boitier("Piece", bac, new Vector3(-0.15f + (i % 3) * 0.15f, 0.04f, -0.08f + (i / 3) * 0.16f));   // boîtiers alu bruts
 
-        // L'ouvrier réel (Mixamo) : debout devant l'établi, face aux pièces (contrôle, étiquetage).
-        // Il ne se penche plus : le bac bas (T1) est maintenant du côté du cobot.
-        var ouvrierPoste = Ouvrier("Ouvrier_Poste", p, new Vector3(-0.2f, 0, -0.75f), 0f, false);
+        // L'ouvrier réel (Mixamo) : debout devant l'établi, assez près pour atteindre le gabarit (J6 : 0,60 m).
+        var ouvrierPoste = Ouvrier("Ouvrier_Poste", p, new Vector3(-0.2f, 0, -0.6f), 0f, false);
         if (ouvrierPoste.GetComponent<Animator>() != null)
-            ouvrierPoste.AddComponent<OuvrierTravail>();   // J6 : il fait SES tâches du plan (gestes par IK)
+            ouvrierPoste.AddComponent<OuvrierTravail>();   // J6 : il fait SES tâches du plan sur les vrais objets (IK)
         var vert = M("Vert_Sol", 0.1f, 0.55f, 0.25f, 0f, 0.4f);   // zone de travail de l'ouvrier
-        LigneSol(p, new Vector3(-0.2f, 0, -1.15f), new Vector3(0.7f, 0, 0.06f), vert);
+        LigneSol(p, new Vector3(-0.2f, 0, -1.05f), new Vector3(0.7f, 0, 0.06f), vert);
         LigneSol(p, new Vector3(-0.2f, 0, -0.45f), new Vector3(0.7f, 0, 0.06f), vert);
 
         // Pupitre IHM : le Gantt homme / cobot de l'optimiseur (J4) à côté de l'ouvrier
@@ -368,12 +367,12 @@ public static class ConstruireUsine
         Cyl("Anneau", tete, Vector3.zero, 0.17f, 0.035f, Blanc);
         Cyl("Led", tete, new Vector3(0, -0.012f, 0), 0.15f, 0.014f, Emissif("Loupe_Led", new Color(1f, 0.97f, 0.9f), 2.5f), true);
         Cyl("Verre", tete, new Vector3(0, -0.02f, 0), 0.11f, 0.004f, Transparent("Verre_Loupe", new Color(0.8f, 0.9f, 1f, 0.3f)));
-        var voyant = Groupe("Voyant_Controle", etabli, new Vector3(-0.06f, 0.80f, -0.34f));
+        var voyant = Groupe("Voyant_Controle", etabli, new Vector3(-0.32f, 0.80f, 0.12f));
         Bloc("Boitier", voyant, new Vector3(0, 0.02f, 0), new Vector3(0.06f, 0.04f, 0.04f), Sombre);
         Cyl("Lampe", voyant, new Vector3(0, 0.05f, 0), 0.03f, 0.02f, M("Voyant_Off", 0.18f, 0.3f, 0.18f, 0f, 0.8f), false);
 
         // T5 : dérouleur d'étiquettes (rouleau blanc, une étiquette qui dépasse)
-        var der = Groupe("Derouleur_Etiquettes", etabli, new Vector3(-0.47f, 0.80f, -0.02f), 90f);
+        var der = Groupe("Derouleur_Etiquettes", etabli, new Vector3(-0.47f, 0.80f, -0.02f));   // l'étiquette sort vers l'ouvrier
         Bloc("Corps", der, new Vector3(0, 0.035f, 0), new Vector3(0.08f, 0.07f, 0.11f), Sombre);
         var rouleau = Cyl("Rouleau", der, new Vector3(0, 0.08f, 0.01f), 0.07f, 0.05f, Blanc);
         rouleau.transform.localRotation = Quaternion.Euler(0, 0, 90);
@@ -383,6 +382,26 @@ public static class ConstruireUsine
         var pile = Groupe("Cartons_A_Plat", etabli, new Vector3(0.12f, 0.80f, -0.3f));
         for (int i = 0; i < 4; i++) Bloc("Carton_Plie", pile, new Vector3(0, 0.004f + i * 0.008f, 0), new Vector3(0.22f, 0.007f, 0.16f), Carton);
         CartonFerme("Carton_T4", etabli, new Vector3(0.12f, 0.832f, -0.3f));
+
+        // Côté ouvrier (étape 2) : zone d'entrée sur l'établi, bac bas à sa droite (T1), étagère haute à sa gauche (T4)
+        var entree = Groupe("Zone_Entree", etabli, new Vector3(-0.15f, 0.803f, -0.3f));   // le boîtier sorti du bac y est posé
+        foreach (var (pos, t) in new[] { (new Vector3(0, 0, -0.055f), new Vector3(0.15f, 0.002f, 0.01f)), (new Vector3(0, 0, 0.055f), new Vector3(0.15f, 0.002f, 0.01f)),
+                                         (new Vector3(-0.075f, 0, 0), new Vector3(0.01f, 0.002f, 0.12f)), (new Vector3(0.075f, 0, 0), new Vector3(0.01f, 0.002f, 0.12f)) })
+            Bloc("Bord", entree, pos, t, Jaune, true, false);
+        var basOuv = Groupe("Bac_Bas_Ouvrier", p, new Vector3(0.15f, 0, -0.62f));
+        foreach (var sx in new[] { -0.15f, 0.15f }) foreach (var sz in new[] { -0.12f, 0.12f })
+            Bloc("Pied", basOuv, new Vector3(sx, 0.19f, sz), new Vector3(0.03f, 0.38f, 0.03f), Acier);
+        Bloc("Plateau", basOuv, new Vector3(0, 0.38f, 0), new Vector3(0.34f, 0.02f, 0.28f), Acier);
+        var bacOuv = PetitBac("Bac", basOuv, new Vector3(0, 0.39f, 0), M("Bac_Orange", 0.9f, 0.45f, 0.05f, 0f, 0.35f));
+        foreach (var sz in new[] { -0.06f, 0.06f }) Boitier("Piece_Stock", bacOuv, new Vector3(0, 0.01f, sz));
+        var etOuv = Groupe("Etagere_Ouvrier", p, new Vector3(-0.65f, 0, -0.62f));
+        foreach (var sx in new[] { -0.18f, 0.18f }) foreach (var sz in new[] { -0.15f, 0.15f })
+            Bloc("Montant", etOuv, new Vector3(sx, 0.875f, sz), new Vector3(0.035f, 1.75f, 0.035f), BleuRack);
+        Bloc("Planche_Basse", etOuv, new Vector3(0, 1.0f, 0), new Vector3(0.4f, 0.025f, 0.34f), Orange);
+        Bloc("Planche_Haute", etOuv, new Vector3(0, 1.6f, 0), new Vector3(0.4f, 0.025f, 0.34f), Orange);
+        var place = Groupe("Emplacement", etOuv, new Vector3(0, 1.6125f, 0));   // le carton posé en hauteur (RULA 6)
+        Bloc("Marque", place, new Vector3(0, 0.001f, 0), new Vector3(0.22f, 0.002f, 0.16f), Jaune, true, false);
+        CartonFerme("Carton_Stocke", etOuv, new Vector3(0, 1.0125f, 0));
 
         // Étagère haute derrière l'établi : la pince « etagere » pose le carton sur la planche haute (dessus à 1,23 m)
         var et = Groupe("Etagere_Haute", p, new Vector3(0.2f, 0, 0.86f));
@@ -460,7 +479,7 @@ public static class ConstruireUsine
         return c;
     }
 
-    static void PetitBac(string nom, Transform parent, Vector3 bas, Material mat)
+    static Transform PetitBac(string nom, Transform parent, Vector3 bas, Material mat)
     {
         var b = Groupe(nom, parent, bas);
         Bloc("Fond", b, new Vector3(0, 0.005f, 0), new Vector3(0.22f, 0.01f, 0.28f), mat);
@@ -469,6 +488,7 @@ public static class ConstruireUsine
         Bloc("Paroi_G", b, new Vector3(-0.105f, 0.06f, 0), new Vector3(0.01f, 0.11f, 0.28f), mat);
         Bloc("Paroi_D", b, new Vector3(0.105f, 0.06f, 0), new Vector3(0.01f, 0.11f, 0.28f), mat);
         Bloc("Etiquette", b, new Vector3(0, 0.05f, -0.141f), new Vector3(0.08f, 0.03f, 0.002f), Blanc, true, false);
+        return b;
     }
 
     // Cylindre tendu entre deux points (bras de lampe, tubes)
