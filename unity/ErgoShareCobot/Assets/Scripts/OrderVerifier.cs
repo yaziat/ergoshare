@@ -2,8 +2,9 @@
 //   1. Signature HMAC-SHA256 : sans la clé secrète, impossible de fabriquer un ordre valide   (bloque A1)
 //   2. Anti-rejeu : seq toujours plus grand, ordre de moins de 2 s                          (bloque A2)
 //   3. Limites : vitesse, durée, angles des axes, espace de travail                          (bloque A3)
+//   4. Zone : la cible amènerait-elle le bras sur l'opérateur ? (ZoneSecurite)               (bloque A3)
 // Au premier échec : ordre refusé, le cobot s'arrête, alerte publiée sur securite/alerte.
-// (La 4e barrière, zone de sécurité autour de l'opérateur, viendra à l'étape suivante.)
+// En plus, ZoneSecurite surveille EN CONTINU pendant le mouvement (ralentit / arrête).
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -29,6 +30,7 @@ public class OrderVerifier : MonoBehaviour
     long dernierSeq;                                  // anti-rejeu : plus grand numéro d'ordre déjà accepté
     MqttLink lien;
     Arm arm;
+    ZoneSecurite zone;
 
     [Serializable] class Entete { public long seq; public double ts; public float speed; public float duree; public float[] target; }
     [Serializable] class Alerte { public string type; public string detail; public long seq; public double ts; }
@@ -37,6 +39,8 @@ public class OrderVerifier : MonoBehaviour
     {
         arm = GetComponent<Arm>();
         lien = FindAnyObjectByType<MqttLink>();
+        zone = GetComponent<ZoneSecurite>();
+        if (zone == null) zone = gameObject.AddComponent<ZoneSecurite>();   // la zone de sécurité est obligatoire
         string fichier = Path.Combine(Application.dataPath, "../../../config/hmac.key");
         try { cle = DeHex(File.ReadAllText(fichier).Trim()); }
         catch (Exception) { cle = null; }
@@ -74,6 +78,11 @@ public class OrderVerifier : MonoBehaviour
                 return Refuser("limites", $"axe J{i + 1} à {o.target[i]}° (limite ±{arm.limites[i]}°)", o.seq, out raison);
         if (o.target[0] < j1Min || o.target[0] > j1Max)
             return Refuser("limites", $"hors de l'espace de travail (J1 = {o.target[0]}°)", o.seq, out raison);
+
+        // Barrière 4 : la zone de sécurité (sur la cible, le bras serait-il sur l'opérateur ?)
+        float d = zone.DistanceSiCible(o.target, out string ou);
+        if (d < zone.arret)
+            return Refuser("surete", $"cible à {d * 100f:0} cm de l'opérateur ({ou})", o.seq, out raison);
 
         dernierSeq = o.seq;                           // accepté : ce numéro ne pourra plus resservir
         return true;

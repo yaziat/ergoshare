@@ -20,6 +20,7 @@ public class RecepteurCobot : MonoBehaviour
     Arm arm;
     CobotObjets objets;                              // les vrais objets qu'il manipule (peut manquer)
     OrderVerifier verif;                             // J7 : vérifie chaque ordre avant de bouger
+    ZoneSecurite zone;                               // J7 : ralentit / arrête le bras près de l'opérateur
     Ordre enCours;                                   // null = le bras attend un ordre
     float finTravail = -1f;                          // < 0 : pas encore arrivé ; sinon heure de fin du geste
     readonly float[] courant = new float[6];
@@ -29,6 +30,7 @@ public class RecepteurCobot : MonoBehaviour
         arm = GetComponent<Arm>();
         objets = GetComponent<CobotObjets>();
         verif = GetComponent<OrderVerifier>();
+        zone = GetComponent<ZoneSecurite>();
         if (lien == null) lien = FindAnyObjectByType<MqttLink>();
         lien.MessageRecu += Recevoir;
         Application.runInBackground = true;          // le bras continue même quand on clique dans le terminal
@@ -69,7 +71,8 @@ public class RecepteurCobot : MonoBehaviour
     void Update()
     {
         if (enCours == null) return;
-        float pas = vitesseMax * enCours.speed * Time.deltaTime;
+        float facteur = zone != null ? zone.facteur : 1f;                 // 1 = normal, < 1 = ralenti, 0 = arrêt
+        float pas = vitesseMax * enCours.speed * facteur * Time.deltaTime;
         bool arrive = true;
         for (int i = 0; i < 6; i++)
         {
@@ -86,6 +89,7 @@ public class RecepteurCobot : MonoBehaviour
             float geste = objets != null ? objets.Arrivee(enCours.task, enCours.action, enCours.duree) : 0f;
             finTravail = Time.time + Mathf.Max(geste, enCours.duree);
         }
+        if (zone != null && zone.Arrete) finTravail += Time.deltaTime;   // arrêt de protection : le geste attend aussi
         if (Time.time < finTravail) return;
 
         var etat = new Etat { seq = enCours.seq, etat = "fini", task = enCours.task };

@@ -94,6 +94,8 @@ public class OuvrierTravail : MonoBehaviour
             return t;
         }
         flux = poste.GetComponentInChildren<Flux>();
+        var recepteur = FindAnyObjectByType<RecepteurCobot>();
+        armCobot = recepteur != null ? recepteur.GetComponent<Arm>() : null;
         var tv = T("Etabli/Visseuse"); var tc = T("Etabli/Carton_T4"); var te = T("Etabli/Derouleur_Etiquettes/Etiquette");
         emplacement = T("Etagere_Ouvrier/Emplacement");
         loupe = T("Etabli/Lampe_Loupe/Tete");
@@ -203,7 +205,8 @@ public class OuvrierTravail : MonoBehaviour
     {
         if (Pilote || !pret || etape >= cycle.Count) return;   // (après une recompilation en Play, le cycle peut être vide)
         mains.texte = etape < 0 ? "J'attends le plan"
-            : !enCours ? (cycle[etape] == "DU_TAMPON" ? "J'attends la pièce du cobot" : "J'attends que le tampon se vide")
+            : !enCours ? (!CobotLoinDuTampon() && cycle[etape].Contains("TAMPON") ? "J'attends que le cobot dégage le tampon"
+                        : cycle[etape] == "DU_TAMPON" ? "J'attends la pièce du cobot" : "J'attends que le tampon se vide")
             : $"{Libelles[cycle[etape]]}  ({Mathf.Max(0f, duree - (Time.time - debut)):0} s)";
     }
 
@@ -214,7 +217,18 @@ public class OuvrierTravail : MonoBehaviour
     }
 
     // Il ne peut prendre au tampon que s'il y a une pièce, et y poser que s'il est vide
-    bool PeutCommencer(string e) => e == "DU_TAMPON" ? flux.AuTampon != null : e == "VERS_TAMPON" ? flux.AuTampon == null : true;
+    // Au tampon : la pièce doit être là (ou la place libre) ET la pince du cobot doit être repartie (sécurité : jamais main contre pince)
+    bool PeutCommencer(string e) => e == "DU_TAMPON" ? flux.AuTampon != null && CobotLoinDuTampon()
+                                  : e == "VERS_TAMPON" ? flux.AuTampon == null && CobotLoinDuTampon() : true;
+
+    Arm armCobot;
+    const float DistanceTampon = 0.30f;               // l'ouvrier attend que la pince soit à plus de 30 cm du tampon
+    bool CobotLoinDuTampon()
+    {
+        if (armCobot == null) return true;
+        Vector3 pince = armCobot.moteurs[5].TransformPoint(0f, 0.12f, 0f);
+        return Vector3.Distance(pince, flux.PlaceTampon.position) > DistanceTampon;
+    }
 
     void Debuter(string e)
     {

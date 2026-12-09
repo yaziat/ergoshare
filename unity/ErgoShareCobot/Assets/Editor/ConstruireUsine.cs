@@ -258,7 +258,8 @@ public static class ConstruireUsine
         robot.gameObject.AddComponent<MqttLink>();         // J6 : relié au broker (compte cobot)
         robot.gameObject.AddComponent<RecepteurCobot>();   // J6 : exécute cobot/cmd, répond sur cobot/etat
         robot.gameObject.AddComponent<CobotObjets>();      // J6 : il prend, visse, contrôle, étiquette la pièce de SON gabarit
-        robot.gameObject.AddComponent<OrderVerifier>();    // J7 : signature, anti-rejeu, limites
+        robot.gameObject.AddComponent<ZoneSecurite>();     // J7 : ralentit / arrête le bras près de l'opérateur
+        robot.gameObject.AddComponent<OrderVerifier>();    // J7 : signature, anti-rejeu, limites, zone
         var bras = robot.GetComponent<Arm>();
         bras.angles = new float[] { 57, -139, 120, -71, -90, 0 };   // départ = pose « attente » (au-dessus de SA zone)
         bras.Appliquer();
