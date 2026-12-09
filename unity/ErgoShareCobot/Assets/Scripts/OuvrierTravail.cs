@@ -201,7 +201,7 @@ public class OuvrierTravail : MonoBehaviour
 
     void LateUpdate()
     {
-        if (Pilote || !pret) return;
+        if (Pilote || !pret || etape >= cycle.Count) return;   // (après une recompilation en Play, le cycle peut être vide)
         mains.texte = etape < 0 ? "J'attends le plan"
             : !enCours ? (cycle[etape] == "DU_TAMPON" ? "J'attends la pièce du cobot" : "J'attends que le tampon se vide")
             : $"{Libelles[cycle[etape]]}  ({Mathf.Max(0f, duree - (Time.time - debut)):0} s)";

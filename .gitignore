@@ -4,6 +4,7 @@ config/certs/*.crt
 config/certs/*.srl
 config/certs/*.csr
 config/passwd
+config/hmac.key
 .env
 
 # --- Données (personnelles + locales) ---

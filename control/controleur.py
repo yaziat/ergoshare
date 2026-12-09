@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from common.mqtt_securise import connecter
+from control.signer import lire_cle, signer
 
 VITESSE = 0.5          # fraction de la vitesse max du cobot (0 à 1)
 ATTENTE_MAX = 10       # secondes : sans réponse du cobot, on le signale et on passe à l'ordre suivant
@@ -190,7 +191,8 @@ def main():
     client.on_message = lambda c, u, msg: boite.put((msg.topic, msg.payload))
     client.subscribe([("plan/affectation", 1), ("cobot/etat", 1)])
 
-    seq = int(time.time())          # numéro d'ordre : part de l'heure, donc toujours plus grand après un redémarrage (utile au J7)
+    cle = lire_cle()                # clé HMAC secrète (config/hmac.key)
+    seq = int(time.time() * 1000)   # en millisecondes : toujours plus grand après un redémarrage (anti-rejeu)
     affectation, file = None, []    # plan en cours, gestes restant dans ce cycle
     d_c, passage = dict(D_COBOT), PASSAGE
     attendu, envoye_a, delai = None, 0.0, ATTENTE_MAX   # seq de l'ordre en cours, heure d'envoi, temps de réponse permis
@@ -229,7 +231,7 @@ def main():
                     seq += 1
                     ordre = {"seq": seq, "ts": time.time(), "task": tache, "action": action,
                              "target": POSES[pose], "speed": vitesse, "duree": duree}
-                    client.publish("cobot/cmd", json.dumps(ordre), qos=1)
+                    client.publish("cobot/cmd", signer(ordre, cle), qos=1)   # ordre SIGNÉ
                     prevu = 180 / (VITESSE_AXES * vitesse) + duree        # pire trajet (180°) + geste
                     delai = prevu + (ATTENTE_TAMPON if action in ACTIONS_LONGUES else ATTENTE_MAX)
                     attendu, envoye_a = seq, time.monotonic()

@@ -19,6 +19,7 @@ public class RecepteurCobot : MonoBehaviour
 
     Arm arm;
     CobotObjets objets;                              // les vrais objets qu'il manipule (peut manquer)
+    OrderVerifier verif;                             // J7 : vérifie chaque ordre avant de bouger
     Ordre enCours;                                   // null = le bras attend un ordre
     float finTravail = -1f;                          // < 0 : pas encore arrivé ; sinon heure de fin du geste
     readonly float[] courant = new float[6];
@@ -27,6 +28,7 @@ public class RecepteurCobot : MonoBehaviour
     {
         arm = GetComponent<Arm>();
         objets = GetComponent<CobotObjets>();
+        verif = GetComponent<OrderVerifier>();
         if (lien == null) lien = FindAnyObjectByType<MqttLink>();
         lien.MessageRecu += Recevoir;
         Application.runInBackground = true;          // le bras continue même quand on clique dans le terminal
@@ -41,6 +43,12 @@ public class RecepteurCobot : MonoBehaviour
     void Recevoir(string topic, string texte)
     {
         if (topic != "cobot/cmd") return;
+        if (verif != null && !verif.Verifier(texte, out _))
+        {
+            enCours = null;                          // ordre refusé : le bras s'arrête là où il est
+            finTravail = -1f;
+            return;
+        }
         Ordre o;
         try { o = JsonUtility.FromJson<Ordre>(texte); }
         catch (Exception) { Debug.LogWarning("Cobot : ordre refusé (pas du JSON)"); return; }
