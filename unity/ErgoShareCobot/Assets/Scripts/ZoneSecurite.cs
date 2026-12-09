@@ -3,7 +3,8 @@
 // et le CORPS de l'ouvrier (mains, avant-bras, tête, buste).
 //   distance ≥ ralentir           -> vitesse normale
 //   arret < distance < ralentir   -> le cobot ralentit (plus il est près, plus il est lent)
-//   distance ≤ arret              -> le cobot s'arrête, et repart tout seul quand la voie est libre
+//   distance ≤ arret              -> le cobot s'arrête ; il ne repart qu'au-delà de « redemarrage »
+//                                    (marge : pas d'arrêt / redémarrage en rafale si l'ouvrier reste à la limite)
 // Sert aussi à OrderVerifier (4e barrière) : où sera la pince si on exécute cet ordre ?
 using UnityEngine;
 
@@ -14,6 +15,8 @@ public class ZoneSecurite : MonoBehaviour
     public float ralentir = 0.5f;
     [Tooltip("En dessous : le cobot s'arrête (m)")]
     public float arret = 0.15f;
+    [Tooltip("Après un arrêt, il ne repart qu'au-delà de cette distance (m) : marge de redémarrage")]
+    public float redemarrage = 0.20f;
     [Tooltip("Vitesse minimale quand il ralentit (fraction)")]
     public float vitesseMin = 0.25f;
 
@@ -71,8 +74,9 @@ public class ZoneSecurite : MonoBehaviour
         }
 
         bool etaitArrete = Arrete;
+        float seuil = etaitArrete ? redemarrage : arret;  // arrêté : il faut s'éloigner plus pour repartir
         facteur = distance >= ralentir ? 1f
-                : distance > arret ? Mathf.Lerp(vitesseMin, 1f, (distance - arret) / (ralentir - arret))
+                : distance > seuil ? Mathf.Lerp(vitesseMin, 1f, (distance - arret) / (ralentir - arret))
                 : 0f;
         tempsPerdu += (1f - facteur) * Time.deltaTime;  // (majorant : compté même quand le bras est immobile)
         if (Arrete && !etaitArrete)                    // on vient de s'arrêter : une alerte (pas une par image)
