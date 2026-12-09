@@ -101,6 +101,10 @@ options = vision.PoseLandmarkerOptions(
 )
 detecteur = vision.PoseLandmarker.create_from_options(options)
 mesure = MesureTache()
+# J8 - Grille RULA complète : la caméra mesure les ANGLES ; la charge et la répétition dépendent de la TÂCHE.
+#   muscle = 1 : geste répété (> 4 fois / min) ou tenu ; force = 1 : charge de 2 à 10 kg (intermittente)
+EFFORT_TACHE = {"T1": {"muscle": 1, "force": 0},     # prendre une pièce dans le bac bas : répétitif
+                "T4": {"muscle": 1, "force": 1}}     # poser un carton (2 à 10 kg) en hauteur
 base = store.ouvrir()                     # ouvre data/ergoshare.db (+ purge des mesures > 30 jours)
 saisie = input("Pseudonyme de l'opérateur (Entrée = nouveau) : ").strip().upper()
 if saisie and not re.fullmatch(r"OP-[0-9A-F]{4}", saisie):     # format imposé : OP + 4 caractères hexa
@@ -143,8 +147,11 @@ echantillons = []          # images servant à calculer ref_face
 historique = deque(maxlen=8)   # 8 dernières mesures : on affiche leur MOYENNE (lisse le bruit image par image)
 bruts = deque(maxlen=15)       # 15 dernières mesures brutes : la calibration (touche c) prend leur moyenne
 ANGLES = ("bras", "avant-bras", "tronc", "cou")
+cadence = deque(maxlen=30)     # J8 : heures des 30 dernières images -> images par seconde
 while True:
     ok, frame = cap.read()                         # image en mémoire seulement
+    t_image = time.time()                          # J8 : heure de l'image -> latence image -> RULA publié
+    cadence.append(time.monotonic())
     if not ok:
         print("Caméra perdue (débranchée ou prise par une autre application) : arrêt.")
         break
@@ -188,12 +195,14 @@ while True:
         for k in ANGLES:
             mesures[k] = sum(m[k] for m in historique) / len(historique)
         fiable = mesures["fiable_tronc"] and (mesures["fiable_bras"] or dernier_bras is not None)
-        detail = score_rula(mesures)          # toutes les notes, pas seulement le score final
+        detail = score_rula(mesures, **EFFORT_TACHE.get(mesure.tache, {}))   # toutes les notes ; + effort de la tâche en cours
         score = detail["rula"]
         if time.monotonic() - dernier_envoi >= 0.2:      # 5 fois par seconde suffit au cobot
             dernier_envoi = time.monotonic()
             client.publish("ergo/pose", json.dumps({
                                 "pseudo": pseudo, "ts": time.time(), "vue": "face" if mode_face else "profil",
+                "t_image": round(t_image, 3),                    # J8 : pour mesurer la latence de bout en bout
+                "fps": round((len(cadence) - 1) / max(cadence[-1] - cadence[0], 1e-6), 1),
                 "fiable": bool(fiable),                          # False = squelette douteux → le cobot s'arrête
                 "rula": None if mode_face else score,            # de face, pas de RULA
                 # points 11 à 32 seulement : les points 0 à 10 sont le VISAGE, on ne les envoie jamais
