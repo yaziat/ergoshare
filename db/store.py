@@ -53,6 +53,24 @@ def enregistrer_bilan(con, pseudo, bilan, ts=None):
     con.commit()
 
 
+def enregistrer_alerte(con, alerte):
+    """J7 - Journal de sécurité : range une alerte du cobot (type, détail, heure). Rend False si refusée."""
+    type_, detail, ts = alerte.get("type"), alerte.get("detail", ""), alerte.get("ts")
+    if not isinstance(type_, str) or not re.fullmatch(r"[a-z_]{1,30}", type_) or not isinstance(detail, str):
+        return False                                  # ne jamais croire un message : format strict
+    if not isinstance(ts, (int, float)) or abs(ts - time.time()) > 3600:
+        ts = time.time()                              # heure absente ou absurde : on note l'heure de réception
+    con.execute("INSERT INTO alerte (ts, type, detail) VALUES (?, ?, ?)", (ts, type_, detail[:300]))
+    con.commit()
+    return True
+
+
+def lire_alertes(con, n=20):
+    return con.execute(
+        "SELECT datetime(ts, 'unixepoch', 'localtime'), type, detail FROM alerte ORDER BY ts DESC, id DESC LIMIT ?", (n,)
+    ).fetchall()
+
+
 def lire_bilans(con):
     return con.execute(
         "SELECT pseudo, tache_id, datetime(ts, 'unixepoch', 'localtime'), rula_moyen, rula_max, images "

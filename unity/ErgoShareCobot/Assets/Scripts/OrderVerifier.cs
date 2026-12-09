@@ -7,7 +7,11 @@
 // En plus, ZoneSecurite surveille EN CONTINU pendant le mouvement (ralentit / arrête).
 // Interrupteur : la HMI (seul compte autorisé par l'ACL) envoie {"commande":"protection","valeur":false} sur hmi/commande.
 // Chaque changement est tracé par une alerte « protection » : désactiver la sécurité ne passe jamais inaperçu.
+// Réponse à incident : 3 refus en 30 s = attaque -> MODE SÛR (bras replié en pose d'attente, TOUT est refusé,
+// même les vrais ordres). Seul le superviseur en sort : {"commande":"rearmer"} sur hmi/commande.
+// Principe : détecter, contenir, alerter, puis un HUMAIN décide de reprendre.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -26,6 +30,17 @@ public class OrderVerifier : MonoBehaviour
     public float j1Min = 0f, j1Max = 290f;
     [Tooltip("Nombre d'ordres refusés depuis le lancement")]
     public int refus;
+
+    [Header("Réponse à incident")]
+    [Tooltip("Autant de refus en peu de temps = attaque : le cobot passe en mode sûr")]
+    public int seuilAttaque = 3;
+    [Tooltip("Fenêtre de temps pour compter les refus, en secondes")]
+    public float fenetre = 30f;
+    [Tooltip("Mode sûr : bras replié, TOUS les ordres refusés jusqu'au réarmement par la HMI")]
+    public bool modeSur;
+    [Tooltip("Pose sûre = pose « attente » du contrôleur : repliée au-dessus de sa zone, loin de l'ouvrier")]
+    public float[] poseSure = { 57, -139, 120, -71, -90, 0 };
+    readonly Queue<float> refusRecents = new Queue<float>();   // heures des derniers refus
 
     const string Marque = ",\"sig\":\"";              // la signature est toujours le DERNIER champ (signer.py)
     byte[] cle;                                       // clé secrète, lue dans config/hmac.key (jamais dans le code)
@@ -68,27 +83,54 @@ public class OrderVerifier : MonoBehaviour
         if (lien != null) lien.MessageRecu -= CommandeHmi;
     }
 
-    // Interrupteur protection on / off, depuis la HMI
+    // Commandes du superviseur, depuis la HMI : interrupteur de protection, réarmement après le mode sûr
     void CommandeHmi(string topic, string texte)
     {
         if (topic != "hmi/commande") return;
-        if (!System.Text.RegularExpressions.Regex.IsMatch(texte, @"""valeur""\s*:\s*(true|false)"))
-            return;                                   // sans valeur claire (true / false) : on ne touche à rien
         Commande c;
         try { c = JsonUtility.FromJson<Commande>(texte); } catch (Exception) { return; }
-        if (c == null || c.commande != "protection" || c.valeur == protection) return;
+        if (c == null) return;
+        if (c.commande == "rearmer") { Rearmer(); return; }
+        if (c.commande != "protection") return;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(texte, @"""valeur""\s*:\s*(true|false)"))
+            return;                                   // sans valeur claire (true / false) : on ne touche à rien
+        if (c.valeur == protection) return;
         protection = c.valeur;
         string detail = protection ? "protection RÉACTIVÉE par la HMI" : "protection DÉSACTIVÉE par la HMI : les ordres ne sont plus vérifiés";
         if (protection) Debug.Log("Sécurité : " + detail); else Debug.LogWarning("Sécurité : " + detail);
-        if (lien != null)
-            lien.Publier("securite/alerte", JsonUtility.ToJson(new Alerte { type = "protection", detail = detail, ts = Maintenant() }));
+        Alerter("protection", detail, 0);
+    }
+
+    // Attaque détectée : on CONTIENT (bras replié, tout refusé) et on ALERTE
+    void EntrerModeSur()
+    {
+        modeSur = true;
+        string detail = $"{refusRecents.Count} ordres refusés en moins de {fenetre:0} s : attaque probable. "
+                      + "Bras replié en pose sûre, tous les ordres refusés jusqu'au réarmement par la HMI";
+        Debug.LogError("Sécurité : MODE SÛR. " + detail);
+        Alerter("mode_sur", detail, 0);
+    }
+
+    // Seul le superviseur (compte HMI, ACL) peut faire repartir le cobot
+    void Rearmer()
+    {
+        if (!modeSur) return;
+        modeSur = false;
+        refusRecents.Clear();
+        Debug.Log("Sécurité : cobot RÉARMÉ par le superviseur : il reprend les ordres");
+        Alerter("rearmement", "cobot réarmé par le superviseur (HMI)", 0);
     }
 
     // true = ordre accepté. Sinon : raison du refus, et une alerte est publiée.
     public bool Verifier(string texte, out string raison)
     {
         raison = null;
-        if (!protection) return true;
+        if (!protection)
+        {
+            if (!modeSur) return true;
+            raison = "mode sûr";                      // même sans protection, le mode sûr attend le superviseur
+            return false;
+        }
 
         // Barrière 1 : la signature (qui a écrit l'ordre ? l'a-t-on modifié ?)
         if (!SignatureValide(texte)) return Refuser("signature", "signature absente ou fausse", 0, out raison);
@@ -117,7 +159,10 @@ public class OrderVerifier : MonoBehaviour
         if (d < zone.arret)
             return Refuser("surete", $"cible à {d * 100f:0} cm de l'opérateur ({ou})", o.seq, out raison);
 
-        dernierSeq = o.seq;                           // accepté : ce numéro ne pourra plus resservir
+        dernierSeq = o.seq;                           // ce numéro ne pourra plus resservir (accepté OU bloqué par le mode sûr)
+
+        // Mode sûr : même un vrai ordre, bien signé, est refusé tant que le superviseur n'a pas réarmé
+        if (modeSur) return Refuser("mode_sur_refus", "cobot en mode sûr : réarmement par la HMI requis", o.seq, out raison);
         return true;
     }
 
@@ -139,9 +184,22 @@ public class OrderVerifier : MonoBehaviour
         refus++;
         raison = $"{type} : {detail}";
         Debug.LogWarning($"Sécurité : ordre REFUSÉ ({raison})");
+        Alerter(type, detail, seq);
+
+        // Réponse à incident : on compte les refus des 30 dernières secondes
+        if (type != "mode_sur_refus")
+        {
+            refusRecents.Enqueue(Time.time);
+            while (refusRecents.Count > 0 && Time.time - refusRecents.Peek() > fenetre) refusRecents.Dequeue();
+            if (!modeSur && refusRecents.Count >= seuilAttaque) EntrerModeSur();
+        }
+        return false;
+    }
+
+    void Alerter(string type, string detail, long seq)
+    {
         if (lien != null)
             lien.Publier("securite/alerte", JsonUtility.ToJson(new Alerte { type = type, detail = detail, seq = seq, ts = Maintenant() }));
-        return false;
     }
 
     // Même horloge que time.time() en Python : secondes depuis le 1er janvier 1970

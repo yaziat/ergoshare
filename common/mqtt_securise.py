@@ -17,14 +17,16 @@ def _connecte(client, userdata, flags, reason_code, properties):
         print("Broker : connecté en TLS (compte", userdata, ")")
 
 
-def connecter(compte):
+def connecter(compte, role=None):
     """Connecte le service `compte` au broker. Le mot de passe vient d'une variable d'environnement,
-    JAMAIS du code : ERGO_<COMPTE>_PASS (ex. ERGO_VISION_PASS)."""
+    JAMAIS du code : ERGO_<COMPTE>_PASS (ex. ERGO_VISION_PASS).
+    `role` distingue deux programmes du même compte (ex. hmi journal + hmi interrupteur) :
+    deux clients au même identifiant se déconnecteraient l'un l'autre."""
     variable = f"ERGO_{compte.upper()}_PASS"
     mot_de_passe = os.environ.get(variable)
     if not mot_de_passe:
         raise SystemExit(f"Variable {variable} absente : définis-la dans le terminal avant de lancer.")
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ergo-{compte}", userdata=compte)
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"ergo-{compte}" + (f"-{role}" if role else ""), userdata=compte)
     client.username_pw_set(compte, mot_de_passe)
     client.tls_set(ca_certs=str(CA), cert_reqs=ssl.CERT_REQUIRED)   # vérifie que c'est NOTRE broker
     client.on_connect = _connecte

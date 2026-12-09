@@ -32,8 +32,9 @@ public class EcranIHM : MonoBehaviour
     OrderVerifier verif;                              // J7 : on lit son état de protection
     Image fondProtection;
     Text texteProtection;
-    int protectionAffichee = -1;                      // -1 = pas encore affiché, 0 = OFF, 1 = ON
-    static readonly Color Vert = new Color(0.1f, 0.6f, 0.25f), Rouge = new Color(0.8f, 0.1f, 0.1f);
+    int protectionAffichee = -2;                      // -1 = inconnu, 0 = OFF, 1 = ON, 2 = MODE SÛR
+    static readonly Color Vert = new Color(0.1f, 0.6f, 0.25f), Rouge = new Color(0.8f, 0.1f, 0.1f),
+                          Alarme = new Color(0.6f, 0f, 0.6f);
 
     void Start()
     {
@@ -47,11 +48,14 @@ public class EcranIHM : MonoBehaviour
     // Protection ON / OFF : change dès que l'interrupteur (HMI ou Inspector) bascule
     void Update()
     {
-        int etatActuel = verif == null ? -1 : verif.protection ? 1 : 0;
+        int etatActuel = verif == null ? -1 : verif.modeSur ? 2 : verif.protection ? 1 : 0;
+        if (etatActuel == 2)                          // mode sûr : le badge clignote, impossible de le rater
+            fondProtection.color = Time.time % 1f < 0.5f ? Alarme : Rouge;
         if (etatActuel == protectionAffichee) return;
         protectionAffichee = etatActuel;
-        fondProtection.color = etatActuel == 1 ? Vert : etatActuel == 0 ? Rouge : Gris;
-        texteProtection.text = etatActuel == 1 ? "PROTECTION ON" : etatActuel == 0 ? "PROTECTION OFF" : "PROTECTION ?";
+        fondProtection.color = etatActuel == 2 ? Alarme : etatActuel == 1 ? Vert : etatActuel == 0 ? Rouge : Gris;
+        texteProtection.text = etatActuel == 2 ? "ATTAQUE : MODE SÛR" : etatActuel == 1 ? "PROTECTION ON"
+                             : etatActuel == 0 ? "PROTECTION OFF" : "PROTECTION ?";
     }
 
     void OnDestroy()
@@ -132,6 +136,7 @@ public class EcranIHM : MonoBehaviour
         Texte(rt, "ErgoShare · plan homme / cobot", new Vector2(30, 645), new Vector2(700, 70), 44, TextAnchor.MiddleLeft);
         fondProtection = Bloc(rt, "Protection", new Vector2(740, 652), new Vector2(320, 56), Gris);
         texteProtection = Texte(rt, "PROTECTION ?", new Vector2(740, 652), new Vector2(320, 56), 34, TextAnchor.MiddleCenter);
+        texteProtection.resizeTextForBestFit = true; texteProtection.resizeTextMinSize = 20; texteProtection.resizeTextMaxSize = 34;
 
         float y = 540;
         foreach (var (id, nom) in Taches)

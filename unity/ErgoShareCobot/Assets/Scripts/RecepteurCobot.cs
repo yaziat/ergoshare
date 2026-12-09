@@ -70,6 +70,16 @@ public class RecepteurCobot : MonoBehaviour
 
     void Update()
     {
+        // J7 mode sûr (attaque détectée) : il abandonne sa tâche et se replie en pose sûre, loin de l'ouvrier
+        if (verif != null && verif.modeSur)
+        {
+            enCours = null;
+            finTravail = -1f;
+            float lent = vitesseMax * 0.3f * (zone != null ? zone.facteur : 1f) * Time.deltaTime;
+            for (int i = 0; i < 6; i++) courant[i] = Mathf.MoveTowards(arm.angles[i], verif.poseSure[i], lent);
+            arm.AllerVers(courant);
+            return;
+        }
         if (enCours == null) return;
         float facteur = zone != null ? zone.facteur : 1f;                 // 1 = normal, < 1 = ralenti, 0 = arrêt
         float pas = vitesseMax * enCours.speed * facteur * Time.deltaTime;

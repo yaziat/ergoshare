@@ -64,12 +64,24 @@ def connexion(compte, nom, tls=True, port=PORT, mdp=None):
     return c, None
 
 
+ALERTES_VUES = []                               # types de TOUTES les alertes vues (pour le mode sûr)
+
+
+def noter(cl, u, m):
+    BOITE.put((time.time(), m.topic, m.payload))
+    if m.topic == "securite/alerte":
+        try:
+            ALERTES_VUES.append(json.loads(m.payload).get("type"))
+        except ValueError:
+            pass
+
+
 def observateur():
     """Compte HMI (lecture seule) : écoute les ordres du cobot et ses alertes."""
     c, err = connexion("hmi", "observateur")
     if c is None:
         return None, err
-    c.on_message = lambda cl, u, m: BOITE.put((time.time(), m.topic, m.payload))
+    c.on_message = noter
     c.subscribe([("cobot/cmd", 1), ("securite/alerte", 1)])
     time.sleep(0.5)
     return c, None
@@ -247,6 +259,13 @@ def main():
             continue
         resultats += ATTAQUES[nom](obs)
     if obs:
+        time.sleep(1)                               # réponse à incident : le cobot est-il passé en mode sûr ?
+        n = sum(1 for t in ALERTES_VUES if t in ("signature", "rejeu", "limites", "surete", "format"))
+        if n >= 3:
+            sur = "mode_sur" in ALERTES_VUES
+            resultats.append((f"Attaque répétée ({n} refus) -> réponse à incident", sur,
+                              "cobot en MODE SÛR : bras replié, tout refusé" if sur
+                              else "pas de mode sûr : le cobot continue comme si de rien n'était !"))
         obs.loop_stop()
         obs.disconnect()
 
@@ -257,6 +276,8 @@ def main():
     faites = [r for r in resultats if r[1] is not None]
     print(f"\n{sum(1 for r in faites if r[1])}/{len(faites)} attaques bloquées"
           + (f" ({len(resultats) - len(faites)} non testée(s))" if len(faites) < len(resultats) else ""))
+    if "mode_sur" in ALERTES_VUES:
+        print("Le cobot attend le superviseur : python -m hmi.interrupteur rearmer")
 
 
 if __name__ == "__main__":
