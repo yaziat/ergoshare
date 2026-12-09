@@ -1,5 +1,6 @@
 """Base SQLite d'ErgoShare : bilans par tâche, JAMAIS d'image. Purge automatique après 30 jours."""
 import json
+import re
 import secrets
 import sqlite3
 import time
@@ -8,11 +9,16 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 BASE = ICI.parent / "data" / "ergoshare.db"      # data/ est ignoré par Git
 DUREE_GARDE = 30 * 86400                          # 30 jours, en secondes
+FORMAT_PSEUDO = re.compile(r"OP-[0-9A-F]{4}")     # OP + 4 caractères hexa : jamais un nom
 
 
 def nouveau_pseudo():
     """Pseudonyme au hasard, ex. OP-7F3A : il ne contient rien du nom de l'opérateur."""
     return "OP-" + secrets.token_hex(2).upper()
+
+
+def pseudo_valide(pseudo):
+    return isinstance(pseudo, str) and FORMAT_PSEUDO.fullmatch(pseudo) is not None
 
 
 def ouvrir(chemin=BASE):
@@ -34,7 +40,10 @@ def purger(con, maintenant=None):
 
 
 def enregistrer_bilan(con, pseudo, bilan, ts=None):
-    """Range le bilan d'une tâche. Les « ? » protègent contre l'injection SQL."""
+    """Range le bilan d'une tâche. Les « ? » protègent contre l'injection SQL.
+    Le pseudonyme est revérifié ICI (défense en profondeur) : la base n'accepte que OP-XXXX."""
+    if not pseudo_valide(pseudo):
+        raise ValueError(f"Pseudonyme refusé : {pseudo!r} (attendu OP-XXXX, ex. OP-7F3A)")
     con.execute(
         "INSERT INTO mesure (pseudo, tache_id, ts, angles, rula_moyen, rula_max, images) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
