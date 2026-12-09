@@ -1,4 +1,5 @@
 // J6 - Écran IHM 3D vivant : affiche le DERNIER plan de l'optimiseur (plan/affectation) sur le pupitre de l'usine.
+// J7 : en haut à droite, l'état de la PROTECTION du cobot (vert = ON, rouge = OFF), en direct.
 // Même message que l'IHM Streamlit du J8. Le compte « cobot » n'a que le droit de LIRE ce topic (ACL).
 using System.Collections.Generic;
 using System.Globalization;
@@ -28,6 +29,11 @@ public class EcranIHM : MonoBehaviour
     readonly Dictionary<string, (Image barre, Text qui)> lignes = new Dictionary<string, (Image, Text)>();
     Text etat, bilan;
     Font police;
+    OrderVerifier verif;                              // J7 : on lit son état de protection
+    Image fondProtection;
+    Text texteProtection;
+    int protectionAffichee = -1;                      // -1 = pas encore affiché, 0 = OFF, 1 = ON
+    static readonly Color Vert = new Color(0.1f, 0.6f, 0.25f), Rouge = new Color(0.8f, 0.1f, 0.1f);
 
     void Start()
     {
@@ -35,6 +41,17 @@ public class EcranIHM : MonoBehaviour
         police = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         Construire();
         if (lien != null) lien.MessageRecu += Recevoir;
+        verif = FindAnyObjectByType<OrderVerifier>();
+    }
+
+    // Protection ON / OFF : change dès que l'interrupteur (HMI ou Inspector) bascule
+    void Update()
+    {
+        int etatActuel = verif == null ? -1 : verif.protection ? 1 : 0;
+        if (etatActuel == protectionAffichee) return;
+        protectionAffichee = etatActuel;
+        fondProtection.color = etatActuel == 1 ? Vert : etatActuel == 0 ? Rouge : Gris;
+        texteProtection.text = etatActuel == 1 ? "PROTECTION ON" : etatActuel == 0 ? "PROTECTION OFF" : "PROTECTION ?";
     }
 
     void OnDestroy()
@@ -112,7 +129,9 @@ public class EcranIHM : MonoBehaviour
 
         Bloc(rt, "Fond", Vector2.zero, new Vector2(1080, 720), Fond);
         Bloc(rt, "Bandeau", new Vector2(0, 640), new Vector2(1080, 80), new Color(0.1f, 0.35f, 0.75f));
-        Texte(rt, "ErgoShare · plan homme / cobot", new Vector2(30, 645), new Vector2(1020, 70), 44, TextAnchor.MiddleLeft);
+        Texte(rt, "ErgoShare · plan homme / cobot", new Vector2(30, 645), new Vector2(700, 70), 44, TextAnchor.MiddleLeft);
+        fondProtection = Bloc(rt, "Protection", new Vector2(740, 652), new Vector2(320, 56), Gris);
+        texteProtection = Texte(rt, "PROTECTION ?", new Vector2(740, 652), new Vector2(320, 56), 34, TextAnchor.MiddleCenter);
 
         float y = 540;
         foreach (var (id, nom) in Taches)

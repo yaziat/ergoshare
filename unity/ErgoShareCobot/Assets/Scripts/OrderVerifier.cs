@@ -5,6 +5,8 @@
 //   4. Zone : la cible amènerait-elle le bras sur l'opérateur ? (ZoneSecurite)               (bloque A3)
 // Au premier échec : ordre refusé, le cobot s'arrête, alerte publiée sur securite/alerte.
 // En plus, ZoneSecurite surveille EN CONTINU pendant le mouvement (ralentit / arrête).
+// Interrupteur : la HMI (seul compte autorisé par l'ACL) envoie {"commande":"protection","valeur":false} sur hmi/commande.
+// Chaque changement est tracé par une alerte « protection » : désactiver la sécurité ne passe jamais inaperçu.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -34,6 +36,7 @@ public class OrderVerifier : MonoBehaviour
 
     [Serializable] class Entete { public long seq; public double ts; public float speed; public float duree; public float[] target; }
     [Serializable] class Alerte { public string type; public string detail; public long seq; public double ts; }
+    [Serializable] class Commande { public string commande; public bool valeur; }
 
     void Awake()
     {
@@ -41,6 +44,15 @@ public class OrderVerifier : MonoBehaviour
         lien = FindAnyObjectByType<MqttLink>();
         zone = GetComponent<ZoneSecurite>();
         if (zone == null) zone = gameObject.AddComponent<ZoneSecurite>();   // la zone de sécurité est obligatoire
+        if (lien != null)
+        {
+            if (Array.IndexOf(lien.abonnements, "hmi/commande") < 0)          // s'abonner à l'interrupteur de la HMI
+            {
+                Array.Resize(ref lien.abonnements, lien.abonnements.Length + 1);
+                lien.abonnements[lien.abonnements.Length - 1] = "hmi/commande";
+            }
+            lien.MessageRecu += CommandeHmi;
+        }
         string fichier = Path.Combine(Application.dataPath, "../../../config/hmac.key");
         try { cle = DeHex(File.ReadAllText(fichier).Trim()); }
         catch (Exception) { cle = null; }
@@ -49,6 +61,27 @@ public class OrderVerifier : MonoBehaviour
             cle = null;
             Debug.LogError("Sécurité : clé HMAC absente ou trop courte (config/hmac.key) : tous les ordres seront refusés");
         }
+    }
+
+    void OnDestroy()
+    {
+        if (lien != null) lien.MessageRecu -= CommandeHmi;
+    }
+
+    // Interrupteur protection on / off, depuis la HMI
+    void CommandeHmi(string topic, string texte)
+    {
+        if (topic != "hmi/commande") return;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(texte, @"""valeur""\s*:\s*(true|false)"))
+            return;                                   // sans valeur claire (true / false) : on ne touche à rien
+        Commande c;
+        try { c = JsonUtility.FromJson<Commande>(texte); } catch (Exception) { return; }
+        if (c == null || c.commande != "protection" || c.valeur == protection) return;
+        protection = c.valeur;
+        string detail = protection ? "protection RÉACTIVÉE par la HMI" : "protection DÉSACTIVÉE par la HMI : les ordres ne sont plus vérifiés";
+        if (protection) Debug.Log("Sécurité : " + detail); else Debug.LogWarning("Sécurité : " + detail);
+        if (lien != null)
+            lien.Publier("securite/alerte", JsonUtility.ToJson(new Alerte { type = "protection", detail = detail, ts = Maintenant() }));
     }
 
     // true = ordre accepté. Sinon : raison du refus, et une alerte est publiée.
