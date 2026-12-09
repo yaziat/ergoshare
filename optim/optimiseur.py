@@ -5,6 +5,11 @@ from pulp import LpProblem, LpMinimize, LpSolveStatus, lpSum, COIN_CMD
 TAKT = 60  # secondes : temps max pour une pièce
 SEUIL_RULA = 5  # RULA >= 5 : posture à risque, même si la tâche est courte
 ECART_MAX = 20  # secondes : mode normal, l'écart de temps homme / cobot ne dépasse pas 20 s (équilibre)
+# J6 - Travail EN DÉCALÉ : la pièce passe de l'un à l'autre par un tampon. Chaque passage (poser au tampon,
+# reprendre au tampon, poser en sortie) coûte PASSAGE secondes à celui qui le fait :
+#   amont (il a T1) : 1 passage (vers le tampon, ou vers sa sortie) ; aval avec des tâches sur la pièce : 2 passages.
+PASSAGE = 4
+TACHES_PIECE = ("T1", "T2", "T3", "T5")   # T4 (le carton) ne touche pas la pièce
 
 # Exemple du cahier des charges : 68 s pour l'homme seul (takt 60 s).
 # Les "rula" ici sont des valeurs d'exemple : les vraies mesures (ergo/rula) les remplacent.
@@ -31,6 +36,17 @@ def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA, ecart=ECART_MAX, forcer=()):
     prob += lpSum((1 - x[t]) * taches[t]["rula"] * taches[t]["d_h"] for t in taches)
     t_homme = lpSum((1 - x[t]) * taches[t]["d_h"] for t in taches)
     t_cobot = lpSum(x[t] * taches[t]["d_c"] for t in taches)
+    # Passages de la pièce (décalé) : z = l'homme est en aval avec des tâches pièce, w = le cobot l'est
+    if "T1" in taches:
+        x1 = x["T1"]
+        z = prob.add_variable("z_homme_aval", cat="Binary")
+        w = prob.add_variable("w_cobot_aval", cat="Binary")
+        for t in TACHES_PIECE[1:]:
+            if t in taches:
+                prob += z >= x1 - x[t]          # T1 au cobot et t à l'homme -> l'homme reprend au tampon
+                prob += w >= x[t] - x1          # T1 à l'homme et t au cobot -> le cobot reprend au tampon
+        t_homme = t_homme + PASSAGE * ((1 - x1) + 2 * z)
+        t_cobot = t_cobot + PASSAGE * (x1 + 2 * w)
     # Règle 1 : l'homme finit avant le takt
     prob += t_homme <= takt
     # Règle 2 : le cobot finit avant le takt
@@ -66,9 +82,21 @@ def optimiser(taches, takt=TAKT, seuil=SEUIL_RULA, ecart=ECART_MAX, forcer=()):
     return {t: round(x[t].value()) for t in taches}
 
 
+def passages(affectation):
+    """Nombre de passages de pièce (homme, cobot) en décalé. affectation = {t: 1 cobot / 0 homme}."""
+    if "T1" not in affectation:
+        return 0, 0
+    amont = affectation["T1"]                                       # 1 = cobot, 0 = homme
+    aval_a_des_taches = any(affectation[t] != amont for t in TACHES_PIECE[1:] if t in affectation)
+    p_amont, p_aval = 1, (2 if aval_a_des_taches else 0)
+    return (p_aval, p_amont) if amont else (p_amont, p_aval)
+
+
 def temps(taches, affectation):
-    t_homme = sum(taches[t]["d_h"] for t in taches if affectation[t] == 0)
-    t_cobot = sum(taches[t]["d_c"] for t in taches if affectation[t] == 1)
+    """Temps de cycle de l'homme et du cobot : leurs tâches + leurs passages de pièce."""
+    p_h, p_c = passages(affectation)
+    t_homme = sum(taches[t]["d_h"] for t in taches if affectation[t] == 0) + PASSAGE * p_h
+    t_cobot = sum(taches[t]["d_c"] for t in taches if affectation[t] == 1) + PASSAGE * p_c
     return t_homme, t_cobot
 
 
@@ -106,11 +134,13 @@ def faire_plan(taches, takt=TAKT, fatigue=()):
         "charge_apres": charge_homme(taches, [t for t in taches if x[t] == 0]),
         "t_homme": t_homme,
         "t_cobot": t_cobot,
+        "passage": PASSAGE,
+        "d_c": {t: taches[t]["d_c"] for t in taches},   # le contrôleur minute chaque tâche du cobot sur sa durée
     }
 
 
 if __name__ == "__main__":
-    avant = sum(t["d_h"] for t in TACHES_EXEMPLE.values())
+    avant = temps(TACHES_EXEMPLE, {t: 0 for t in TACHES_EXEMPLE})[0]   # l'homme seul (passage en sortie compris)
     print(f"Avant : homme seul = {avant} s (takt {TAKT} s)")
 
     debut = time.perf_counter()

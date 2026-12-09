@@ -1,4 +1,4 @@
-// J6 - Outil : calcule les poses du cobot (pièce du gabarit de l'ouvrier, son carton) par cinématique inverse numérique,
+// J6 - Outil : calcule les poses du cobot (son gabarit, le tampon, sa sortie, son carton) par cinématique inverse numérique,
 // sur les vrais Transforms du UR5e de la scène. Menu ErgoShare > Calculer les poses du cobot.
 // Résultat : Console + Temp/ErgoShare_poses_calculees.txt, au format de POSES (control/controleur.py).
 // Les poses restent dans la famille « épaule levée, coude en haut, poignet vers le bas » des poses existantes,
@@ -25,20 +25,36 @@ public static class CalculerPoses
     static void Calculer()
     {
         var go = GameObject.Find("UR5e_Poste (pilotable)");
-        var piece = GameObject.Find("Poste_ErgoShare/Etabli/Piece");     // la pièce unique, dans le gabarit de l'ouvrier
+        var etabli = GameObject.Find("Poste_ErgoShare/Etabli");
         var carton = GameObject.Find("Poste_ErgoShare/Carton_Cobot");
-        if (go == null || piece == null || carton == null) { Debug.LogError("Ouvre la scène Usine reconstruite (bras, Piece, Carton_Cobot)."); return; }
+        if (go == null || etabli == null || carton == null) { Debug.LogError("Ouvre la scène Usine reconstruite (bras, Etabli, Carton_Cobot)."); return; }
         var arm = go.GetComponent<Arm>();
         var avant = (float[])arm.angles.Clone();
 
-        Vector3 hp = Haut(piece.transform), hc = Haut(carton.transform);
+        // Dessus d'une pièce posée sur une « Place » (gabarit du cobot, tampon, sortie)
+        Vector3 Dessus(string place) => etabli.transform.Find(place).position + Vector3.up * Produit.HautBoitier;
+        Vector3 hp = Dessus("Gabarit_Cobot/Place"), ht = Dessus("Tampon/Place"), hs = Dessus("Sortie_Cobot/Place");
+        Vector3 hc = Haut(carton.transform);
+        // La pièce du bac que vise « bac_bas » (la 5e, celle que Flux remplace par une pièce neuve)
+        Transform PieceDuBac()
+        {
+            int n = 0;
+            foreach (Transform t in GameObject.Find("Poste_ErgoShare/Bac_Bas_T1").transform) if (t.name == "Piece" && n++ == 4) return t;
+            return null;
+        }
+        Vector3 Dessus2(Transform t) => t.position + Vector3.up * Produit.HautBoitier;
         var auDessusBac = new float[] { 153, -68, 113, -130, -90, 0 };   // pose existante, point de départ côté bac
-        var versGabarit = new float[] { 2, -80, 109, -117, -90, 0 };     // J1 ≈ 0 : vers le gabarit de l'ouvrier
+        var versGabarit = new float[] { 76, -106, 134, -117, -90, 0 };   // vers SON gabarit
         // (nom, cible, départ : null = on essaie plusieurs J1 ; "nom" = la pose calculée juste avant)
         (string nom, Vector3 cible, string depart)[] cibles =
         {
             ("etabli",           hp + Vector3.up * 0.10f,  "gabarit"),
-            ("vissage",          hp + Vector3.up * 0.018f, "etabli"),
+            ("vissage",          hp + Vector3.up * Contact, "etabli"),
+            ("au_dessus_tampon", ht + Vector3.up * 0.15f,  "etabli"),
+            ("tampon",           ht + Vector3.up * Contact, "au_dessus_tampon"),
+            ("au_dessus_sortie", hs + Vector3.up * 0.15f,  null),
+            ("sortie",           hs + Vector3.up * Contact, "au_dessus_sortie"),
+            ("bac_bas",          Dessus2(PieceDuBac()) + Vector3.up * Contact, "bac"),
             ("au_dessus_carton", hc + Vector3.up * 0.20f,  "bac"),
             ("carton",           hc + Vector3.up * 0.02f,  "au_dessus_carton"),
         };
@@ -49,7 +65,7 @@ public static class CalculerPoses
         {
             float[] meilleur = null; float coutMin = float.MaxValue;
             var departs = depart != null ? new[] { calculees[depart] }
-                        : new[] { -150f, -90f, -30f, 30f, 90f, 150f }.Select(j1 => new float[] { j1, -100, 110, -100, -90, 0 }).ToArray();
+                        : new[] { 30f, 90f, 150f, 210f, 250f }.Select(j1 => new float[] { j1, -100, 110, -100, -90, 0 }).ToArray();
             foreach (var d in departs)
             {
                 var q = Resoudre(arm, cible, d, out float c);
@@ -103,6 +119,8 @@ public static class CalculerPoses
         for (int j = 0; j < 5; j++) ecart += (q[j] - depart[j]) * (q[j] - depart[j]);
         return err * err + 0.02f * (outilY + 1f) + 2e-8f * ecart;
     }
+
+    const float Contact = 0.005f;   // bout des doigts à 5 mm du dessus de la pièce (la pince la touche)
 
     static Vector3 Haut(Transform t)
     {

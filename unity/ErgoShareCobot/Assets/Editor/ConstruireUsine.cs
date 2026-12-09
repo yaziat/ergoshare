@@ -257,7 +257,7 @@ public static class ConstruireUsine
         Pince(robot.GetComponent<Arm>());
         robot.gameObject.AddComponent<MqttLink>();         // J6 : relié au broker (compte cobot)
         robot.gameObject.AddComponent<RecepteurCobot>();   // J6 : exécute cobot/cmd, répond sur cobot/etat
-        robot.gameObject.AddComponent<CobotObjets>();      // J6 : pendant SES tâches, il prend, visse, contrôle, étiquette la pièce
+        robot.gameObject.AddComponent<CobotObjets>();      // J6 : il prend, visse, contrôle, étiquette la pièce de SON gabarit
         var bras = robot.GetComponent<Arm>();
         bras.angles = new float[] { 57, -139, 120, -71, -90, 0 };   // départ = pose « attente » (au-dessus de SA zone)
         bras.Appliquer();
@@ -277,8 +277,8 @@ public static class ConstruireUsine
         Bloc("Paroi_D", bac, new Vector3(0.24f, 0.15f, 0), new Vector3(0.02f, 0.26f, 0.4f), bleu);
         for (int i = 0; i < 6; i++) Boitier("Piece", bac, new Vector3(-0.15f + (i % 3) * 0.15f, 0.04f, -0.08f + (i / 3) * 0.16f));   // boîtiers alu bruts
 
-        // L'ouvrier réel (Mixamo) : debout devant l'établi, assez près pour atteindre le gabarit (J6 : 0,60 m).
-        var ouvrierPoste = Ouvrier("Ouvrier_Poste", p, new Vector3(-0.2f, 0, -0.6f), 0f, false);
+        // L'ouvrier réel (Mixamo) : debout à ~5 cm du bord de l'établi ; ses objets sont dans sa zone de portée normale (≤ 0,4 m).
+        var ouvrierPoste = Ouvrier("Ouvrier_Poste", p, new Vector3(-0.2f, 0, -0.55f), 0f, false);
         if (ouvrierPoste.GetComponent<Animator>() != null)
             ouvrierPoste.AddComponent<OuvrierTravail>();   // J6 : il fait SES tâches du plan sur les vrais objets (IK)
         var vert = M("Vert_Sol", 0.1f, 0.55f, 0.25f, 0f, 0.4f);   // zone de travail de l'ouvrier
@@ -332,13 +332,30 @@ public static class ConstruireUsine
         Bloc("Caoutchouc", tapisSol, new Vector3(0, 0.008f, 0), new Vector3(0.9f, 0.016f, 0.55f), Noir, true, false);
         foreach (var sz in new[] { -0.265f, 0.265f }) Bloc("Bord_Jaune", tapisSol, new Vector3(0, 0.017f, sz), new Vector3(0.9f, 0.002f, 0.02f), Jaune, true, false);
 
-        // Gabarit partagé (T1 / T2 / T3 / T5) avec LA pièce du cycle (« Piece ») : homme et cobot y travaillent chacun à son tour
-        GabaritSerrage("Gabarit", etabli, new Vector3(-0.15f, 0.80f, -0.05f));
-        Boitier("Piece", etabli, new Vector3(-0.15f, 0.82f, -0.05f)).gameObject.AddComponent<Produit>();   // vis, voyant, étiquettes de la pièce
+        // Travail EN DÉCALÉ (takt) : chacun son gabarit. Celui qui a T1 (amont) prépare la pièce n+1 pendant que
+        // l'autre (aval) finit la pièce n ; la pièce passe de l'un à l'autre par la zone TAMPON.
+        GabaritSerrage("Gabarit", etabli, new Vector3(-0.15f, 0.80f, -0.18f));          // gabarit de l'ouvrier
+        Place(etabli.Find("Gabarit"), 0.02f);
+        GabaritSerrage("Gabarit_Cobot", etabli, new Vector3(0.40f, 0.80f, -0.25f));     // gabarit du cobot, à sa droite (ISO/TS 15066)
+        Place(etabli.Find("Gabarit_Cobot"), 0.02f);
+        var voyantC = Groupe("Voyant_Cobot", etabli, new Vector3(0.55f, 0.80f, -0.40f));
+        Bloc("Boitier", voyantC, new Vector3(0, 0.02f, 0), new Vector3(0.06f, 0.04f, 0.04f), Sombre);
+        Cyl("Lampe", voyantC, new Vector3(0, 0.05f, 0), 0.03f, 0.02f, M("Voyant_Off", 0.18f, 0.3f, 0.18f, 0f, 0.8f), false);
+        Plateau("Tampon", etabli, new Vector3(0.06f, 0.80f, -0.15f), Jaune);               // entre les deux : une pièce au plus
+        Plateau("Sortie_Ouvrier", etabli, new Vector3(-0.40f, 0.80f, -0.30f), M("Vert_Sortie", 0.1f, 0.55f, 0.25f, 0f, 0.4f));   // pièces finies
+        Plateau("Sortie_Cobot", etabli, new Vector3(0.50f, 0.80f, 0.30f), M("Vert_Sortie", 0.1f, 0.55f, 0.25f, 0f, 0.4f));
+        // Les pièces qui circulent (réserve) : « Piece » est dans le gabarit de l'ouvrier, les autres attendent cachées
+        for (int i = 0; i < 6; i++)
+        {
+            var piece = Boitier(i == 0 ? "Piece" : "Piece_" + (i + 1), etabli, new Vector3(-0.15f, 0.82f, -0.18f));
+            piece.gameObject.AddComponent<Produit>();   // ses vis, ses étiquettes
+            piece.gameObject.SetActive(i == 0);
+        }
+        etabli.gameObject.AddComponent<Flux>();         // qui a la pièce où : gabarits, tampon, sorties (selon le plan)
 
 
         // T2 : visseuse sans fil debout sur sa batterie + bac à vis
-        var vis = Groupe("Visseuse", etabli, new Vector3(-0.45f, 0.80f, -0.2f), 20f);
+        var vis = Groupe("Visseuse", etabli, new Vector3(-0.42f, 0.80f, -0.12f), 20f);
         Bloc("Batterie", vis, new Vector3(0, 0.017f, 0), new Vector3(0.06f, 0.034f, 0.075f), Sombre, false);
         Bloc("Poignee", vis, new Vector3(0, 0.085f, -0.005f), new Vector3(0.032f, 0.1f, 0.042f), OrangeOutil, false);
         Bloc("Moteur", vis, new Vector3(0, 0.15f, 0.02f), new Vector3(0.042f, 0.046f, 0.12f), OrangeOutil, false);
@@ -347,7 +364,7 @@ public static class ConstruireUsine
         mandrin.transform.localRotation = Quaternion.Euler(90, 0, 0);
         var embout = Cyl("Embout", vis, new Vector3(0, 0.15f, 0.13f), 0.006f, 0.04f, Inox, false);
         embout.transform.localRotation = Quaternion.Euler(90, 0, 0);
-        var bacVis = Groupe("Bac_Vis", etabli, new Vector3(-0.44f, 0.80f, 0.12f));
+        var bacVis = Groupe("Bac_Vis", etabli, new Vector3(-0.30f, 0.80f, 0.17f));
         Bloc("Fond", bacVis, new Vector3(0, 0.003f, 0), new Vector3(0.12f, 0.006f, 0.09f), Sombre);
         foreach (var (pos, t) in new[] { (new Vector3(0, 0.015f, -0.044f), new Vector3(0.12f, 0.03f, 0.004f)), (new Vector3(0, 0.015f, 0.044f), new Vector3(0.12f, 0.03f, 0.004f)),
                                          (new Vector3(-0.058f, 0.015f, 0), new Vector3(0.004f, 0.03f, 0.09f)), (new Vector3(0.058f, 0.015f, 0), new Vector3(0.004f, 0.03f, 0.09f)) })
@@ -367,12 +384,12 @@ public static class ConstruireUsine
         Cyl("Anneau", tete, Vector3.zero, 0.17f, 0.035f, Blanc);
         Cyl("Led", tete, new Vector3(0, -0.012f, 0), 0.15f, 0.014f, Emissif("Loupe_Led", new Color(1f, 0.97f, 0.9f), 2.5f), true);
         Cyl("Verre", tete, new Vector3(0, -0.02f, 0), 0.11f, 0.004f, Transparent("Verre_Loupe", new Color(0.8f, 0.9f, 1f, 0.3f)));
-        var voyant = Groupe("Voyant_Controle", etabli, new Vector3(-0.32f, 0.80f, 0.12f));
+        var voyant = Groupe("Voyant_Controle", etabli, new Vector3(-0.15f, 0.80f, 0.05f));
         Bloc("Boitier", voyant, new Vector3(0, 0.02f, 0), new Vector3(0.06f, 0.04f, 0.04f), Sombre);
         Cyl("Lampe", voyant, new Vector3(0, 0.05f, 0), 0.03f, 0.02f, M("Voyant_Off", 0.18f, 0.3f, 0.18f, 0f, 0.8f), false);
 
         // T5 : dérouleur d'étiquettes (rouleau blanc, une étiquette qui dépasse)
-        var der = Groupe("Derouleur_Etiquettes", etabli, new Vector3(-0.47f, 0.80f, -0.02f));   // l'étiquette sort vers l'ouvrier
+        var der = Groupe("Derouleur_Etiquettes", etabli, new Vector3(-0.47f, 0.80f, 0.08f));   // l'étiquette sort vers l'ouvrier
         Bloc("Corps", der, new Vector3(0, 0.035f, 0), new Vector3(0.08f, 0.07f, 0.11f), Sombre);
         var rouleau = Cyl("Rouleau", der, new Vector3(0, 0.08f, 0.01f), 0.07f, 0.05f, Blanc);
         rouleau.transform.localRotation = Quaternion.Euler(0, 0, 90);
@@ -383,11 +400,7 @@ public static class ConstruireUsine
         for (int i = 0; i < 4; i++) Bloc("Carton_Plie", pile, new Vector3(0, 0.004f + i * 0.008f, 0), new Vector3(0.22f, 0.007f, 0.16f), Carton);
         CartonFerme("Carton_T4", etabli, new Vector3(0.12f, 0.832f, -0.3f));
 
-        // Côté ouvrier (étape 2) : zone d'entrée sur l'établi, bac bas à sa droite (T1), étagère haute à sa gauche (T4)
-        var entree = Groupe("Zone_Entree", etabli, new Vector3(-0.15f, 0.803f, -0.3f));   // le boîtier sorti du bac y est posé
-        foreach (var (pos, t) in new[] { (new Vector3(0, 0, -0.055f), new Vector3(0.15f, 0.002f, 0.01f)), (new Vector3(0, 0, 0.055f), new Vector3(0.15f, 0.002f, 0.01f)),
-                                         (new Vector3(-0.075f, 0, 0), new Vector3(0.01f, 0.002f, 0.12f)), (new Vector3(0.075f, 0, 0), new Vector3(0.01f, 0.002f, 0.12f)) })
-            Bloc("Bord", entree, pos, t, Jaune, true, false);
+        // Côté ouvrier : bac bas à sa droite (T1), étagère haute à sa gauche (T4)
         var basOuv = Groupe("Bac_Bas_Ouvrier", p, new Vector3(0.15f, 0, -0.62f));
         foreach (var sx in new[] { -0.15f, 0.15f }) foreach (var sz in new[] { -0.12f, 0.12f })
             Bloc("Pied", basOuv, new Vector3(sx, 0.19f, sz), new Vector3(0.03f, 0.38f, 0.03f), Acier);
@@ -459,6 +472,24 @@ public static class ConstruireUsine
     }
 
     // Gabarit de serrage : semelle, butées jaunes, pions de centrage, bride rapide (sauterelle) rouge
+    // « Place » = où se pose le DESSOUS d'une pièce (gabarit, tampon, sortie) : le script Flux s'en sert
+    static Transform Place(Transform parent, float y)
+    {
+        var t = Groupe("Place", parent, new Vector3(0, y, 0));
+        return t;
+    }
+
+    // Petit plateau à rebords (16 × 13 cm) : zone tampon, bac de sortie
+    static void Plateau(string nom, Transform parent, Vector3 pos, Material bord)
+    {
+        var pl = Groupe(nom, parent, pos);
+        Bloc("Fond", pl, new Vector3(0, 0.003f, 0), new Vector3(0.16f, 0.006f, 0.13f), Sombre);
+        foreach (var (c, t) in new[] { (new Vector3(0, 0.012f, -0.063f), new Vector3(0.16f, 0.018f, 0.004f)), (new Vector3(0, 0.012f, 0.063f), new Vector3(0.16f, 0.018f, 0.004f)),
+                                       (new Vector3(-0.078f, 0.012f, 0), new Vector3(0.004f, 0.018f, 0.13f)), (new Vector3(0.078f, 0.012f, 0), new Vector3(0.004f, 0.018f, 0.13f)) })
+            Bloc("Rebord", pl, c, t, bord);
+        Place(pl, 0.006f);
+    }
+
     static void GabaritSerrage(string nom, Transform parent, Vector3 pos)
     {
         var gab = Groupe(nom, parent, pos);

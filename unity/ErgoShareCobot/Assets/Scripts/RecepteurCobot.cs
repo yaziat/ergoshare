@@ -1,5 +1,5 @@
 // J6 - Récepteur du cobot : exécute les ordres de cobot/cmd sur le bras (Arm), puis répond « fini » sur cobot/etat.
-// Ordre « attendre » (tâche de l'homme) : le bras reste replié pendant « duree » s, et l'ouvrier de la scène travaille.
+// Actions « attendre_piece » / « attendre_place » : le bras reste sur sa pose tant que le tampon n'est pas prêt.
 // Pour un vrai cobot, SEUL ce fichier change : il parlerait au contrôleur du robot au lieu de bouger Arm.
 using System;
 using UnityEngine;
@@ -13,17 +13,15 @@ public class RecepteurCobot : MonoBehaviour
     public float vitesseMax = 90f;
 
     // Même forme que le JSON du contrôleur : {"seq", "ts", "task", "action", "target", "speed", "duree"}
+    // duree = temps du geste sur la pose (s) : le contrôleur le calcule pour que chaque tâche dure son d_c
     [Serializable] class Ordre { public long seq; public double ts; public string task; public string action; public float[] target; public float speed; public float duree; }
     [Serializable] class Etat { public long seq; public string etat; public string task; }
 
     Arm arm;
-    CobotObjets objets;                              // étape 3 : les vrais objets qu'il manipule (peut manquer)
+    CobotObjets objets;                              // les vrais objets qu'il manipule (peut manquer)
     Ordre enCours;                                   // null = le bras attend un ordre
     float finTravail = -1f;                          // < 0 : pas encore arrivé ; sinon heure de fin du geste
     readonly float[] courant = new float[6];
-
-    /// Le cobot est replié : c'est au tour de l'homme (tâche, durée en s). L'ouvrier de la scène l'écoute.
-    public event Action<string, float> TravailHomme;
 
     void Start()
     {
@@ -55,7 +53,7 @@ public class RecepteurCobot : MonoBehaviour
             o.target[i] = Mathf.Clamp(o.target[i], -arm.limites[i], arm.limites[i]);   // jamais au-delà des limites
         enCours = o;
         finTravail = -1f;
-        if (objets != null) objets.Debut(o.task, o.action);   // début d'une tâche : ses objets reviennent à leur place
+        if (objets != null) objets.Debut(o.task, o.action);   // ses objets se préparent (pièce neuve, carton)
         arm.clavier = false;                         // piloté par MQTT : le clavier ne commande plus ce bras
         Debug.Log($"Cobot : ordre {o.seq} = {o.task} {o.action}");
     }
@@ -73,13 +71,12 @@ public class RecepteurCobot : MonoBehaviour
         arm.AllerVers(courant);
         if (!arrive) return;
 
-        // Arrivé sur la pose : il fait son geste (prendre, visser, contrôler…) avant de dire « fini »
+        // Arrivé sur la pose : il attend que le tampon soit prêt, puis fait son geste (prendre, visser…) avant de dire « fini »
         if (finTravail < 0f)
         {
-            float geste = 0f;
-            if (enCours.action == "attendre") { geste = enCours.duree; TravailHomme?.Invoke(enCours.task, enCours.duree); }
-            else if (objets != null) geste = objets.Arrivee(enCours.task, enCours.action);
-            finTravail = Time.time + geste;
+            if (objets != null && !objets.PeutAgir(enCours.action)) return;
+            float geste = objets != null ? objets.Arrivee(enCours.task, enCours.action, enCours.duree) : 0f;
+            finTravail = Time.time + Mathf.Max(geste, enCours.duree);
         }
         if (Time.time < finTravail) return;
 

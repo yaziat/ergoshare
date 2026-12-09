@@ -1,6 +1,6 @@
-// J6 - LA pièce du cycle (Etabli/Piece, dans le gabarit) : homme et cobot y travaillent chacun à son tour.
-// Elle garde ce qui lui arrive : 4 vis (T2), le contrôle (voyant, T3), l'étiquette (T5).
-// Neuve() = une nouvelle pièce arrive (début de T1) : plus de vis, plus d'étiquette, voyant gris.
+// J6 - Une pièce (boîtier alu) qui circule : bac -> gabarit -> tampon -> gabarit -> sortie (voir Flux).
+// Elle garde ce qui lui arrive : 4 vis (T2) et son étiquette (T5 : sur le couvercle par le cobot, sur la face avant par l'ouvrier).
+// Neuve() = elle sort du bac : plus de vis, plus d'étiquette.
 using UnityEngine;
 
 public class Produit : MonoBehaviour
@@ -8,32 +8,29 @@ public class Produit : MonoBehaviour
     public const float HautBoitier = 0.047f;
 
     public readonly GameObject[] Vis = new GameObject[4];
-    public GameObject EtiquetteCobot { get; private set; }     // posée par le cobot sur le couvercle
-    public Transform EtiquetteOuvrier { get; private set; }    // celle du dérouleur, collée par l'ouvrier sur la face avant
-    Transform etiqParent; Vector3 etiqPos; Quaternion etiqRot;
-    Renderer voyant; Color voyantGris;
+    public GameObject EtiquetteCobot { get; private set; }     // couvercle (posée par le cobot)
+    public GameObject EtiquetteAvant { get; private set; }     // face avant (collée par l'ouvrier)
 
     void Awake()
     {
-        var etabli = transform.parent;
-        var matVis = etabli.Find("Bac_Vis/Vis")?.GetComponent<Renderer>().sharedMaterial;
+        var etabli = GameObject.Find("Poste_ErgoShare/Etabli")?.transform;
+        var matVis = etabli != null ? etabli.Find("Bac_Vis/Vis")?.GetComponent<Renderer>().sharedMaterial : null;
+        var matEtiq = etabli != null ? etabli.Find("Derouleur_Etiquettes/Etiquette")?.GetComponent<Renderer>().sharedMaterial : null;
         for (int i = 0; i < 4; i++)
         {
             Vis[i] = Creer(PrimitiveType.Cylinder, "Vis_Posee", new Vector3(0.011f, 0.002f, 0.011f), matVis);   // tête Ø 11 mm
             Vis[i].transform.localPosition = Trou(i);
         }
-        EtiquetteOuvrier = etabli.Find("Derouleur_Etiquettes/Etiquette");
-        if (EtiquetteOuvrier != null) { etiqParent = EtiquetteOuvrier.parent; etiqPos = EtiquetteOuvrier.localPosition; etiqRot = EtiquetteOuvrier.localRotation; }
-        EtiquetteCobot = Creer(PrimitiveType.Cube, "Etiquette_Cobot", new Vector3(0.045f, 0.002f, 0.03f), EtiquetteOuvrier?.GetComponent<Renderer>().sharedMaterial);
+        EtiquetteCobot = Creer(PrimitiveType.Cube, "Etiquette_Cobot", new Vector3(0.045f, 0.002f, 0.03f), matEtiq);
         EtiquetteCobot.transform.localPosition = new Vector3(0.015f, HautBoitier + 0.001f, 0f);
-
-        voyant = etabli.Find("Voyant_Controle/Lampe")?.GetComponent<Renderer>();
-        if (voyant != null)
-        {
-            voyant.material = new Material(voyant.sharedMaterial);    // copie : la couleur change en Play seulement
-            voyantGris = voyant.material.GetColor("_BaseColor");
-        }
+        EtiquetteAvant = Creer(PrimitiveType.Cube, "Etiquette_Avant", new Vector3(0.045f, 0.002f, 0.03f), matEtiq);
+        EtiquetteAvant.transform.localPosition = PosEtiquetteAvant;
+        EtiquetteAvant.transform.localRotation = RotEtiquetteAvant;
     }
+
+    // Où l'ouvrier colle l'étiquette : face avant, côté ouvrier (repère de la pièce)
+    public static readonly Vector3 PosEtiquetteAvant = new Vector3(0.02f, 0.022f, -0.047f);
+    public static readonly Quaternion RotEtiquetteAvant = Quaternion.Euler(90f, 0f, 0f);
 
     GameObject Creer(PrimitiveType type, string nom, Vector3 taille, Material mat)
     {
@@ -50,33 +47,7 @@ public class Produit : MonoBehaviour
     // Trou i du couvercle, dans le repère de la pièce (tête de vis posée dessus)
     public static Vector3 Trou(int i) => new Vector3(i % 2 == 0 ? -0.045f : 0.045f, HautBoitier + 0.002f, i < 2 ? -0.03f : 0.03f);
 
-    public void Neuve() { RetirerVis(); RetirerEtiquettes(); VoyantGris(); }
-
+    public void Neuve() { RetirerVis(); RetirerEtiquettes(); }
     public void RetirerVis() { foreach (var v in Vis) v.SetActive(false); }
-
-    public void RetirerEtiquettes()
-    {
-        EtiquetteCobot.SetActive(false);
-        if (EtiquetteOuvrier == null) return;
-        EtiquetteOuvrier.SetParent(etiqParent, false);          // une étiquette neuve revient sur le dérouleur
-        EtiquetteOuvrier.localPosition = etiqPos; EtiquetteOuvrier.localRotation = etiqRot;
-    }
-
-    public void Voyant(Color c, float intensite)
-    {
-        if (voyant == null) return;
-        voyant.material.SetColor("_BaseColor", c);
-        voyant.material.EnableKeyword("_EMISSION");
-        voyant.material.SetColor("_EmissionColor", c * intensite);
-    }
-
-    public void VoyantVert() => Voyant(new Color(0.1f, 0.9f, 0.2f), 3f);
-    public bool ControleOK => voyant != null && voyant.material.IsKeywordEnabled("_EMISSION");
-
-    public void VoyantGris()
-    {
-        if (voyant == null) return;
-        voyant.material.SetColor("_BaseColor", voyantGris);
-        voyant.material.DisableKeyword("_EMISSION");
-    }
+    public void RetirerEtiquettes() { EtiquetteCobot.SetActive(false); EtiquetteAvant.SetActive(false); }
 }
