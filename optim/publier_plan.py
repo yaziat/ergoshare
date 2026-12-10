@@ -36,7 +36,7 @@ def main():
     print("Plan :", plan["affectation"])
     for qui, t in (("homme", plan["t_homme"]), ("cobot", plan["t_cobot"])):
         print(f"  {qui} : {t} s " + ("(sous le takt)" if t <= TAKT else f"(DÉPASSE le takt de {TAKT} s)"))
-    client = connecter("optim")
+    client = connecter("optim", "publier")
     info = client.publish("plan/affectation", json.dumps(plan), qos=1, retain=True)
     info.wait_for_publish(timeout=5)
     client.loop_stop()
